@@ -1,5 +1,9 @@
 # pequod
 
+> **Development version (`develop`, 0.0.5.9000).** This branch is experimental.
+> For the official version, use [`main`](https://github.com/AlbertoMirisola/pequod/tree/main).
+> See the [development workflow](.github/CONTRIBUTING.md) before making changes.
+
 **Moderated regression, simple slopes analysis, and interaction plots in R.**
 
 `pequod` is an R package for fitting and interpreting moderated linear regression
