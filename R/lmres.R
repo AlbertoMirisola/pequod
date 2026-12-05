@@ -1,19 +1,10 @@
-# Build an lm formula on the expanded, numeric design columns. Constructing it
-# from symbols also quotes non-syntactic column names without parsing user text.
-stage_formula <- function(response, predictors, intercept, env) {
-    rhs <- lapply(predictors, as.name)
-    if (!intercept) rhs <- c(list(0), rhs)
-    if (!length(rhs)) rhs <- list(1)
-    rhs <- Reduce(function(lhs, term) call("+", lhs, term), rhs)
-    as.formula(call("~", as.name(response), rhs), env = env)
-}
-
 # Replace each product by its residual after projection onto the model's
 # included lower-order terms involving only variables in that product. For a
 # three-way term the two-way columns have already been residualized. Including
 # exactly the fitted intercept convention preserves each stage's column space.
 residualize_products <- function(design, assignment, term_order, factors,
                                  weights = NULL) {
+    projections <- list()
     membership <- factors != 0
     active <- if (is.null(weights)) rep(TRUE, nrow(design)) else weights > 0
     norm_weights <- if (is.null(weights)) 1 else weights[active] / max(weights)
@@ -32,6 +23,14 @@ residualize_products <- function(design, assignment, term_order, factors,
                 } else {
                     stats::lm.wfit(parents_design, products, weights)
                 }
+                # Use the same pivot solution as predict.lm for aliased
+                # auxiliary coefficients. Store the map, never refit on newdata.
+                coefficients <- matrix(projection$coefficients, nrow = sum(lower),
+                                       dimnames = list(colnames(parents_design), colnames(products)))
+                coefficients[is.na(coefficients)] <- 0
+                projections[[length(projections) + 1L]] <- list(
+                    parents = colnames(parents_design), target = colnames(products),
+                    coefficients = coefficients)
                 residuals <- matrix(projection$residuals, nrow = nrow(design))
                 # lm's QR tests independence against the norm of the original
                 # column. Reusing an almost-zero residual as a new column
@@ -48,7 +47,7 @@ residualize_products <- function(design, assignment, term_order, factors,
             }
         }
     }
-    design
+    list(design = design, projections = projections)
 }
 
 stage_betas <- function(fit) {
@@ -78,7 +77,9 @@ lmres_lm <- function(formula, data, weights) {
 }
 
 preditt <- function(formula, data, residual_centering = FALSE, centered = "none",
-                    weights = NULL) {
+                    weights = NULL, fit_call) {
+    input <- data
+    centers <- numeric()
     if (!"none" %in% centered) {
         absent <- centered[is.na(match(centered, names(data)))]
         if (length(absent)) {
@@ -87,7 +88,8 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
                  call. = FALSE)
         }
         for (name in unique(centered)) {
-            data[[name]] <- data[[name]] - lmres_mean(data[[name]], weights, na.rm = TRUE)
+            centers[name] <- lmres_mean(data[[name]], weights, na.rm = TRUE)
+            data[[name]] <- data[[name]] - centers[[name]]
         }
     }
 
@@ -109,61 +111,60 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
     if (order > 3L) {
         stop("Maximum supported interaction order is three.", call. = FALSE)
     }
-    intercept <- as.logical(attr(terms, "intercept"))
-    if (residual_centering && order > 1L) {
-        design <- residualize_products(design, assignment, term_order,
-                                       attr(terms, "factors"), fit_weights)
+    if (anyDuplicated(colnames(design))) {
+        stop("The native model matrix must have unique column names.", call. = FALSE)
     }
-
-    # Assignment 0 denotes the intercept. Positive assignments point to
-    # formula terms, independent of how many columns each term contributes.
-    column_order <- c(0L, term_order)[assignment + 1L]
-    predictor <- assignment != 0L
-    design <- design[, predictor, drop = FALSE]
-    column_order <- column_order[predictor]
-    expanded_names <- gsub(":", ".XX.", colnames(design), fixed = TRUE)
-    response <- names(original$model)[1L]
-    if (anyDuplicated(c(response, expanded_names))) {
-        stop("Expanded model columns must have unique names.", call. = FALSE)
-    }
-    fit_data <- original$model[1L]
-    for (i in seq_along(expanded_names)) {
-        fit_data[[expanded_names[i]]] <- design[, i]
-    }
-
-    # Keep only the expanded columns in the formula environment so that stage
-    # calls can be refitted after lmres() returns. All stages share these data.
-    stage_env <- list2env(as.list(fit_data), parent = asNamespace("stats"))
-    names(stage_env[[response]]) <- rownames(fit_data)
-    if (!is.null(fit_weights)) {
-        weight_key <- make.unique(c(names(fit_data), ".pequod_weights"))[ncol(fit_data) + 1L]
-        stage_env[[weight_key]] <- fit_weights
-    }
+    # Keep the original data units for extending the fit to new observations.
+    kept <- if (length(original$na.action)) {
+        seq_len(nrow(input))[-as.integer(original$na.action)]
+    } else seq_len(nrow(input))
     fits <- vector("list", order)
-    output <- list(regr.order = order)
+    hierarchy <- list(regr.order = order, residual_centering = residual_centering)
     for (degree in seq_len(order)) {
         stage <- if (degree == order) "Stepfin" else c("StepI", "StepII")[degree]
-        f <- stage_formula(response, expanded_names[column_order <= degree],
-                           intercept, stage_env)
-        fit <- lmres_lm(f, fit_data, fit_weights)
-        fit$call <- call("lm", formula = f)
-        if (!is.null(fit_weights)) fit$call$weights <- as.name(weight_key)
+        # All stages use the complete cases of the full model. In particular,
+        # dropping a higher-order term must not bring observations back.
+        product_fit <- if (degree == order) original else
+            lower_order_fit(original, degree, fit_weights)
+        x <- model.matrix(product_fit)
+        projections <- list()
+        stage_order <- attr(product_fit$terms, "order")
+        project <- residual_centering && any(stage_order > 1L)
+        if (project) {
+            transformed <- residualize_products(x, attr(x, "assign"), stage_order,
+                                                attr(product_fit$terms, "factors"), fit_weights)
+            projections <- transformed$projections
+            x <- transformed$design
+        }
+        fit <- if (length(projections)) lm_on_design(product_fit, x, fit_weights) else product_fit
+        fit$x <- x
+        fit$formula <- stats::formula(product_fit$terms)
+        fit$call <- fit_call
+        if (degree < order) fit$call$formula <- fit$formula
+        fit$hierarchy_call <- fit_call
+        fit$stage <- stage
+        inputs <- intersect(all.vars(stats::delete.response(product_fit$terms)), names(input))
+        fit$recipe <- list(means = centers, residual = residual_centering,
+                           projections = projections, columns = colnames(x),
+                           input_names = inputs, predictor_data = input[kept, inputs, drop = FALSE])
+        if (project) {
+            fit$raw.fit <- product_fit
+        }
+        class(fit) <- c("lmres_stage", "lm")
         fits[[degree]] <- fit
-        output[[paste0("formula.", stage)]] <- paste(deparse(f, width.cutoff = 500L),
-                                                     collapse = " ")
-        output[[paste0("beta.", stage)]] <- stage_betas(fit)
-        output[[stage]] <- fit
+        hierarchy[[paste0("formula.", stage)]] <-
+            paste(deparse(fit$formula, width.cutoff = 500L), collapse = " ")
+        hierarchy[[paste0("beta.", stage)]] <- stage_betas(fit)
+        hierarchy[[stage]] <- fit
     }
-    if (order > 1L) {
-        output$F_change <- do.call(anova, fits)
-    }
-    output$residual_centering <- residual_centering
-    if (residual_centering && order > 1L) {
-        # The equivalent product-basis model already fitted above supplies
-        # conditional effects and their covariance on the predictor scale.
-        output$raw.fit <- original
-    }
-    output
+    if (order > 1L) hierarchy$F_change <- do.call(anova, fits)
+    # The public object is the final fitted lm itself, with hierarchy and
+    # moderation metadata added. All native QR, coefficient and model-frame
+    # fields describe its fitted parameterization.
+    fit <- fits[[order]]
+    fit[names(hierarchy)] <- hierarchy
+    class(fit) <- c("lmres", "lm")
+    fit
 }
 
 	lmres<- function(formula,data,residual_centering,centered,subset=NULL,weights=NULL, ...) UseMethod("lmres")
@@ -204,18 +205,17 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
 		}
 		centered<-as.character(centered)
 		residual_centering<-as.logical(residual_centering)
-		est <- preditt(formula, data,residual_centering,centered,weights=w)
-		est$call <- match.call()
-		class(est) <- "lmres"
-		est
+        fit_call <- match.call()
+        fit_call[[1L]] <- quote(pequod::lmres)
+        preditt(formula, data, residual_centering, centered, weights = w, fit_call = fit_call)
 		}
 	
  ## print lmres  ################### 	
 	print.lmres <- function(x, ...){
-		cat("regression order:\n")
-		print(x$regr.order)
-		cat("\nregr:\n")
-		print(x$Stepfin)
+		cat("Regression order: ", x$regr.order, "\n", sep = "")
+		print_centering(centering(x))
+		if (inherits(x, "lm")) NextMethod("print") else print(x$Stepfin, ...)
+		invisible(x)
 		}
 	
 	
@@ -266,9 +266,12 @@ summary.lmres <- function(object, type="default",...){
 	
 	#collinearity
 			colli <- NULL
-            if (has_intercept && length(coef(mm)) > 2L && !anyNA(coef(mm))) {
-                coll <- vif(mm)
-                colli <- round(cbind(VIF = coll, Tolerance = 1 / coll), 4)
+            if (has_intercept && length(attr(mm$terms, "term.labels")) > 1L &&
+                !anyNA(coef(mm))) {
+                # With grouped factor terms car returns a GVIF table.
+                coll <- suppressMessages(vif(mm, type = "terms"))
+                colli <- round(if (is.matrix(coll)) coll else
+                               cbind(VIF = coll, Tolerance = 1 / coll), 4)
             }
 
 	#coefficients
@@ -515,8 +518,16 @@ summary.lmres <- function(object, type="default",...){
 		}
 
 
+		res$centering <- centering(object)
 		if (!has_intercept) res$uncentered_r_squared <- TRUE
 		class(res) <- "summary.lmres"
+        if (type == "default") {
+            # Preserve the moderation tables and expose standard lm statistics
+            # such as sigma, df, cov.unscaled and r.squared to other methods.
+            extra <- setdiff(names(su), names(res))
+            res[extra] <- su[extra]
+            class(res) <- c("summary.lmres", "summary.lm")
+        }
 		res
 		}
 
@@ -524,6 +535,7 @@ summary.lmres <- function(object, type="default",...){
  ## print lsummary.mres  ################### 
 
 	print.summary.lmres <- function(x, ...){
+        if (!is.null(x$centering)) print_centering(x$centering)
         if (isTRUE(x$uncentered_r_squared)) {
             cat("Model without intercept: R-squared is relative to zero.\n\n")
         }

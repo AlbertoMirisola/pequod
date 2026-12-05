@@ -120,8 +120,18 @@ model_residual <- lmres(
   centered = c("wt", "hp"),
   residual_centering = TRUE
 )
-summary(model_residual)
+print(model_residual)
+centering(model_residual)
+coef(model_residual)["wt:hp"]
+predict(model_residual, data.frame(wt = 3, hp = 120), interval = "confidence")
 ```
+
+A fitted `lmres` inherits from `lm`. The usual formula `wt * hp` produces
+the interaction name `wt:hp` under every centering choice. `coef()`, `vcov()`
+and `model.matrix()` all use the fitted columns. With residual centering the
+`wt:hp` column is the residualized product. Supply new observations in their
+original units to `predict()`. It applies the means and projections from the
+fit. `centering()` returns the subtracted means and the residual-centering flag.
 
 ### Three-way interactions
 

@@ -5,6 +5,7 @@ Version: 0.0.5.9000
 Author: Alberto Mirisola & Luciano Seta
 Depends: ggplot2, car
 Imports: methods
+Suggests: broom, emmeans, estimability, generics
 Maintainer: Alberto Mirisola <alberto.mirisola@gmail.com>
 Description: Moderated regression with mean and residual centering and simple slopes analysis.
 License: GPL-2

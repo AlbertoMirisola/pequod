@@ -25,7 +25,11 @@ Reserved for additional arguments to methods.
 }
 
 \value{
-The function summary is used to obtain a simple of nested summary of the results.
+The default summary inherits from \code{summary.lm}. It includes the
+moderation coefficient table with standardized coefficients, plus the
+usual linear-model statistics such as \code{sigma} and \code{r.squared}.
+Both default and nested summaries include a \code{centering} component
+and print the selected centering methods.
 
 P-values are computed at full precision and formatted when printed.
 Coefficient p-values, and overall-model p-values in nested summaries, are
@@ -42,7 +46,8 @@ reference for the response, as in \code{summary.lm()}. The nested summary
 uses this definition at every stage, including for changes in R-squared.
 The conventional VIF and tolerance table is omitted for these models
 (\code{collinearity} is \code{NULL}). It is also omitted when there
-are fewer than two estimable predictors or the design is rank deficient.
+are fewer than two terms or the design is rank deficient. Multi-column factor terms
+are described by generalized variance inflation factors (GVIFs).
 
 }
 

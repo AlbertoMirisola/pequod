@@ -15,7 +15,7 @@ simpleSlope(object, pred, mod1, mod2, coded, ...)
 %- maybe also 'usage' for other objects documented here.
 \arguments{
   \item{object}{
-an object of class "lmres": a moderated regression function. 
+A fitted \code{lmres} model or a univariate \code{lm} model with the required interactions.
 }
   \item{pred}{
 the exact name of the predictor variable, supplied as a single string.
@@ -44,8 +44,9 @@ or regular expressions. The required two-way interaction, or all three two-way
 interactions and the three-way interaction, must be present. The order of the
 variables within an interaction does not affect matching. Missing variables
 or required interactions produce an error identifying the requested name or
-term. The existing \code{.XX.} separator is read literally; variable names
-containing this reserved separator are not supported.
+term. New fits identify interactions from the formula terms and their design
+columns. Predictor names can themselves contain punctuation, including
+\code{.XX.} or a literal colon.
 
 Both two-way and three-way analyses support models fitted without an
 intercept. Predicted points use the intercept specified by the model and

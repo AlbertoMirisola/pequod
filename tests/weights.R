@@ -96,7 +96,7 @@ check_fit <- function(fit, selected, three, intercept, center, residual) {
         near(residuals(m), residuals(ref))
         near(summary(m)$r.squared, summary(ref)$r.squared)
         actual <- model.matrix(m)
-        names_raw <- gsub(".XX.", ":", colnames(actual), fixed = TRUE)
+        names_raw <- colnames(actual)
         expected <- target[, names_raw, drop = FALSE]
         near(as.numeric(actual), as.numeric(expected))
         # Estimate and covariance in the fitted basis (including residualized

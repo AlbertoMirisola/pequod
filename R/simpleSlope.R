@@ -1,5 +1,6 @@
 slope_product_model <- function(object) {
 	if (!is.null(object[["raw.fit"]])) return(object[["raw.fit"]])
+	if (inherits(object, "lm")) return(object)
 	fit <- object$Stepfin
 	if (identical(object[["residual_centering"]], FALSE)) return(fit)
 
@@ -24,6 +25,59 @@ slope_product_model <- function(object) {
 	}
 	if (!changed) return(fit)
 	lm(stats::formula(fit), data = frame)
+}
+
+# For historical lmres objects the hierarchy stores each expanded product
+# as a separate variable. Only that representation needs a name separator.
+legacy_probe_lookup <- function(fit, design) {
+    intercept <- attr(stats::terms(fit), "intercept") == 1L
+    n <- ncol(design) - as.integer(intercept)
+    labels <- c(if (intercept) "(Intercept)", names(fit$model)[1L + seq_len(n)])
+    parts <- strsplit(labels, ".XX.", fixed = TRUE)
+    unquote <- function(name) {
+        if (startsWith(name, "`") && endsWith(name, "`")) as.character(str2lang(name)) else name
+    }
+    parts <- lapply(parts, function(x) vapply(x, unquote, "", USE.NAMES = FALSE))
+    function(keys) {
+        which(vapply(parts, function(x) length(x) == length(keys) && setequal(x, keys),
+                     logical(1)) & labels != "(Intercept)")
+    }
+}
+
+# Native lm terms identify the variables in a product even when an actual
+# variable or factor level contains punctuation. The design labels distinguish
+# contrast columns belonging to the same factor term; never split those labels.
+native_probe_lookup <- function(fit, design) {
+    terms <- stats::terms(fit)
+    factors <- attr(terms, "factors")
+    degree <- attr(terms, "order")
+    assignment <- attr(design, "assign")
+    labels <- colnames(design)
+    variables <- as.list(attr(terms, "variables"))[-1L]
+    main <- which(assignment %in% which(degree == 1L))
+    rows <- vapply(assignment[main], function(i) which(factors[, i] != 0L), integer(1))
+    main_names <- labels[main]
+    for (i in seq_along(main)) {
+        expr <- variables[[rows[i]]]
+        if (is.symbol(expr) && main_names[i] == rownames(factors)[rows[i]]) {
+            main_names[i] <- as.character(expr)
+        }
+    }
+
+    function(keys) {
+        if (length(keys) == 1L) return(main[main_names == keys])
+        at <- match(keys, main_names)
+        wanted <- rows[at]
+        if (anyNA(wanted) || anyDuplicated(wanted)) return(integer())
+        candidates <- which(degree == length(keys))
+        term <- candidates[vapply(candidates, function(i) {
+            setequal(which(factors[, i] != 0L), wanted)
+        }, logical(1))]
+        # model.matrix orders components according to their occurrence in the
+        # terms variable list, including when a formula writes z:x after x+z.
+        name <- paste(labels[main[at]][order(wanted)], collapse = ":")
+        which(assignment %in% term & labels == name)
+    }
 }
 
 # Every probed term contributes to the conditional slopes or the plotted
@@ -65,24 +119,12 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 	has_intercept <- attr(stats::terms(regr), "intercept") == 1L
 	intercept <- if (has_intercept) unname(beta["(Intercept)"]) else 0
 	df_t <- stats::df.residual(regr)
-	# Stepfin's model frame retains the expanded column names before R quotes
-	# them as formula terms. The saved ordinary fit uses R's ':' separator.
-	if (!is.null(object[["raw.fit"]])) {
-		nam <- gsub(":", ".XX.", names(beta), fixed = TRUE)
+	nam <- colnames(design)
+	lookup <- if (inherits(object, "lm") || !is.null(object[["raw.fit"]])) {
+		native_probe_lookup(regr, design)
 	} else {
-		# Stage models have one numeric column per expanded predictor. The
-		# response comes first and optional model-frame weights come last.
-		predictors <- seq_len(ncol(design) - as.integer(has_intercept))
-		nam <- c(if (has_intercept) "(Intercept)", names(regr$model)[1L + predictors])
+		legacy_probe_lookup(regr, design)
 	}
-	jj <- strsplit(nam, ".XX.", fixed = TRUE)
-	# model.matrix() labels a non-syntactic numeric variable with backticks.
-	unquote_name <- function(name) {
-		if (startsWith(name, "`") && endsWith(name, "`")) {
-			as.character(str2lang(name))
-		} else name
-	}
-	jj <- lapply(jj, function(parts) vapply(parts, unquote_name, "", USE.NAMES = FALSE))
 	check_name <- function(value, argument) {
 		if (length(value) != 1L || is.na(value) || !nzchar(value)) {
 			stop("'", argument, "' must be a single non-empty variable name.", call. = FALSE)
@@ -97,7 +139,7 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		stop("The predictor and moderators must refer to distinct variables.", call. = FALSE)
 	}
 	find_variable <- function(value, argument) {
-		position <- which(vapply(jj, identical, logical(1), value) & nam != "(Intercept)")
+		position <- lookup(value)
 		if (length(position) != 1L) {
 			stop("Variable specified in '", argument,
 				"' not found as a unique main effect in the model: ",
@@ -106,9 +148,7 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		position
 	}
 	find_interaction <- function(variables) {
-		position <- which(vapply(jj, function(parts) {
-			length(parts) == length(variables) && setequal(parts, variables)
-		}, logical(1)))
+		position <- lookup(variables)
 		if (length(position) != 1L) {
 			stop("Required interaction missing or ambiguous in the model: ",
 				encodeString(paste(variables, collapse = ":"), quote = '"'),
@@ -148,7 +188,7 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		
 		nomX <- pred
 		nomZ <- mod1
-		nomY <- names(object$Stepfin$model)[1]
+		nomY <- names(stats::model.frame(regr))[1L]
 		
 		
 		x <- probe_levels(pos_pred, pred)
@@ -269,7 +309,7 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		nomX <- pred
 		nomZ <- mod1
 		nomW <- mod2
-		nomY <- names(object$Stepfin$model)[1]
+		nomY <- names(stats::model.frame(regr))[1L]
 		
 		
 		
@@ -463,7 +503,13 @@ simpleSlope <- function(object, pred, mod1, mod2,
 ## simpleSlope default ################### 
 simpleSlope.default <- function(object, pred, mod1, 
 	mod2 = "none", coded = "none", ...) {
-	object <- as(object, "lmres")
+	if ((!inherits(object, "lmres") && !inherits(object, "lm")) ||
+	    inherits(object, "glm") || inherits(object, "mlm")) {
+		stop("simpleSlope() requires an lmres or univariate linear model.", call. = FALSE)
+	}
+	if (inherits(object, "lm") && !is.null(object[["offset"]])) {
+		stop("Models with offsets are not supported by simpleSlope().", call. = FALSE)
+	}
 	pred <- as.character(pred)
 	mod1 <- as.character(mod1)
 	mod2 <- as.character(mod2)

@@ -3,7 +3,7 @@
 \alias{lmres.default}
 \alias{print.lmres}
 \title{
-Moderated regression with residual centering}
+Moderated linear regression with optional centering}
 \description{
 Fit moderated linear regression with both residual centering and mean centering methods. 
 }
@@ -30,7 +30,7 @@ matches or regular expressions. An error is raised if a requested name is
 absent from \code{data}. The default \code{"none"} disables mean centering.
 }
  \item{residual_centering}{
-"FALSE" generate a moderated using standard lm regression, "TRUE" generate a moderated regression with residuals centering
+A logical value. Set \code{TRUE} to residualize interaction columns.
 }
   \item{subset}{
 An optional vector selecting observations, such as a logical condition or
@@ -98,7 +98,21 @@ Model-based standard errors and residual degrees of freedom follow
 \code{stats::lm()} for precision weights.
 }
 \value{
-lmres returns an object of class "lmres". 
+The result inherits from both \code{"lmres"} and \code{"lm"}. The final
+model can be passed directly to \code{coef()}, \code{vcov()},
+\code{model.matrix()}, \code{predict()}, and \code{confint()}.
+The first three describe the same fitted parameterization. For example,
+\code{x * z} expands to main effects and an interaction named \code{x:z}.
+With residual centering, the \code{x:z} column contains the residualized
+product. For its contribution to a conditional slope, use \code{simpleSlope()}.
+
+Supply new predictor values in their original units to
+\code{predict(fit, newdata)} or \code{model.matrix(fit, data = newdata)}.
+Both reuse the training means, contrasts, and residual projections.
+\code{centering(fit)} reports the centering choices and subtracted means.
+Refit historical saved models to obtain native term names and predictions
+on new data. In scripts accessing coefficients by name, replace historical
+labels such as \code{x.XX.z} with the corresponding name in \code{names(coef(fit))}.
  
 An object of class "lmres" is a list containing at least the following components:
 
@@ -128,33 +142,21 @@ Alberto Mirisola and Luciano Seta
 %% ~Make other sections like Warning with \section{Warning }{....} ~
 
 \seealso{
-\dQuote{summary.lmres}
+\code{\link{centering}}, \code{\link{summary.lmres}}, \code{\link{simpleSlope}}
 }
 \examples{
-	
-	## moderated regression with mean centering
-	library(car)
-	data(Ginzberg)
-	model1<-lmres(adjdep~adjsimp*adjfatal, centered=c("adjsimp", "adjfatal"),
-	data=Ginzberg)
-	
-	## moderated regression with mean centering
-	library(car)
-	data(Ginzberg)
-	model1<-lmres(adjdep~adjsimp*adjfatal, centered=c("adjsimp", "adjfatal"),
-	data=Ginzberg)
-	## moderated regression with mean centering
-	model2<-lmres(adjdep~adjsimp*adjfatal,residual_centering=TRUE,
-	centered=c("adjsimp", "adjfatal"), data=Ginzberg)
-	## three way interaction with mean centering
-	library(car)
-	data(Highway1)
-	model3<-lmres(rate~len*trks*sigs1, centered=c("len","trks","sigs1"),data=Highway1)
+## Fit on a centered scale, then predict at an original-scale observation
+fit <- lmres(mpg ~ wt * hp, data = mtcars, centered = c("wt", "hp"),
+             residual_centering = TRUE)
+centering(fit)
+coef(fit)["wt:hp"]
+head(model.matrix(fit))
+predict(fit, newdata = data.frame(wt = 3, hp = 120), interval = "confidence")
 
 ## Select manual-transmission cars before centering and fitting
 model_subset <- lmres(mpg ~ wt * hp, data = mtcars, subset = am == 1,
                       centered = c("wt", "hp"))
-nobs(model_subset$Stepfin)
+nobs(model_subset)
 
 ## Fit a two-way interaction through the origin
 through_origin <- lmres(mpg ~ 0 + wt * hp + qsec, data = mtcars,
@@ -164,7 +166,7 @@ summary(through_origin, type = "nested")
 ## Give manual-transmission cars four times the weight of the other cars
 weighted <- lmres(mpg ~ wt * hp, data = mtcars,
                   weights = ifelse(am == 1, 4, 1))
-coef(weighted$Stepfin)
+coef(weighted)
 }
 % Add one or more standard keywords, see file 'KEYWORDS' in the
 % R documentation directory.

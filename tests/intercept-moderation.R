@@ -100,7 +100,7 @@ check_hierarchy <- function(input, order, intercept, mean_center, residual_cente
         ref <- ordinary[[i]]
         near(attr(terms(stage), "intercept"), as.integer(intercept))
         actual <- model.matrix(stage)
-        names_raw <- gsub(".XX.", ":", colnames(actual), fixed = TRUE)
+        names_raw <- colnames(actual)
         stopifnot(setequal(names_raw, colnames(model.matrix(ref))))
         near(as.numeric(actual), as.numeric(projected[, names_raw, drop = FALSE]))
         near(fitted(stage), fitted(ref))
@@ -151,7 +151,7 @@ for (formula in list(y ~ x - 1, y ~ 0 + g * x, y ~ 0 + x:z, y ~ 0)) {
         near(residuals(fit$Stepfin), residuals(ref))
         near(df.residual(fit$Stepfin), df.residual(ref))
         if (!residual_center) {
-            names_raw <- gsub(".XX.", ":", names(coef(fit$Stepfin)), fixed = TRUE)
+            names_raw <- names(coef(fit$Stepfin))
             stopifnot(setequal(names_raw, names(coef(ref))))
             near(coef(fit$Stepfin), coef(ref)[names_raw])
         }
@@ -162,23 +162,6 @@ for (formula in list(y ~ x - 1, y ~ 0 + g * x, y ~ 0 + x:z, y ~ 0)) {
             near(fit$F_change[["F"]], anova(null_fit, ref)[["F"]])
         }
     }
-}
-
-# Before product-basis fits were stored, the model frame and call were the
-# only persistent inputs. Probe that representation after the original local
-# data and the variable used as a centering flag have gone out of scope.
-legacy_fit <- function(order) {
-    local_data <- data
-    rc <- TRUE
-    formula <- if (order == 2L) y ~ x * z + u else y ~ x * z * w + u
-    fit <- lmres(formula, local_data, residual_centering = rc)
-    fit$raw.fit <- NULL
-    fit$residual_centering <- NULL
-    fit
-}
-for (order in 2:3) {
-    ref <- lm(if (order == 2L) y ~ x * z + u else y ~ x * z * w + u, data)
-    check_probes(legacy_fit(order), ref, data, order)
 }
 
 # If two binary variables coincide, so does their product. A residual that

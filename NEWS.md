@@ -1,5 +1,23 @@
 # pequod 0.0.5.9000
 
+## Model interface
+
+- `lmres()` returns a subclass of `lm` with native formula terms. Use
+  `coef(fit)`, `vcov(fit)`, and `model.matrix(fit)` directly in the fitted
+  parameterization. A formula such as `y ~ x * z` yields the label `x:z`
+  for ordinary, mean-centered, and residual-centered fits.
+- The printed model and its summaries identify the selected centering.
+  `centering(fit)` reports the variables, subtracted means, and residual
+  centering flag. Predictions and design matrices on new observations reuse
+  the training transformations. Pass predictors in their original units.
+- `simpleSlope()` accepts ordinary linear models as well as fitted `lmres`
+  objects and their probed interactions. Refit historical saved models to
+  use native labels or predict on new data. Update coefficient lookups in
+  scripts that used the historical `.XX.` labels.
+- Optional methods for `broom::tidy()` and `broom::glance()` report the fitted
+  estimates and model statistics. `emmeans::emmeans()` and `emmeans::emtrends()`
+  evaluate their reference grids in the original predictor units.
+
 ## Bug fixes
 
 - Honor `weights` in `lmres()`. Previously the argument was silently
