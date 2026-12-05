@@ -51,9 +51,6 @@ data=Ginzberg)
 summary(model1)
 summary(model1, type="nested")
 
-## The function is currently defined as
-function (object, type = "default", ...) 
-
 }
 % Add one or more standard keywords, see file 'KEYWORDS' in the
 % R documentation directory.

@@ -2,6 +2,8 @@
 
 ## Bug fixes
 
+- Fix the help examples for `summary.lmres()` so both the default and nested
+  summaries run with `example("summary.lmres", package = "pequod")`.
 - Honor `subset` in `lmres()` instead of silently ignoring it. Select rows
   before mean centering, residual centering, and all model fits, giving the
   same results as manually filtering `data` first. Evaluate selectors in
