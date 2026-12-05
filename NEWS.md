@@ -2,6 +2,12 @@
 
 ## Bug fixes
 
+- Honor `subset` in `lmres()` instead of silently ignoring it. Select rows
+  before mean centering, residual centering, and all model fits, giving the
+  same results as manually filtering `data` first. Evaluate selectors in
+  `data` and then the formula environment; character formulas use the calling
+  environment. Omitted or `NULL` subsets retain all rows; empty selections
+  produce a clear error. Existing missing-value handling is unchanged.
 - Handle negative Johnson-Neyman discriminants without generating square-root
   warnings. Confirmed absence of real bounds is represented by two `NA` limits
   and `jn_status = "no_real_roots"`; the summary explains that there is no

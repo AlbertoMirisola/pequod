@@ -334,12 +334,22 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	#########################################################
 	
 	
-	lmres<- function(formula,data,residual_centering,centered, ...) UseMethod("lmres")
+	lmres<- function(formula,data,residual_centering,centered,subset=NULL, ...) UseMethod("lmres")
 	
  ## lmres default ################### 
-	lmres.default <- function(formula, data,residual_centering=FALSE,centered="none", ...){
-		formula <- as.formula(formula)
+	lmres.default <- function(formula, data,residual_centering=FALSE,centered="none",subset=NULL, ...){
+		formula <- as.formula(formula, env=parent.frame())
 		data <- as.data.frame(data)
+		if(!missing(subset)){
+			# Select original rows before centering or fitting any model.
+			rows <- eval(substitute(subset), data, environment(formula))
+			if(!is.null(rows)){
+				data <- data[rows, , drop=FALSE]
+				if(nrow(data)==0L){
+					stop("'subset' selects no observations.", call.=FALSE)
+					}
+				}
+			}
 		centered<-as.character(centered)
 		residual_centering<-as.logical(residual_centering)
 		est <- preditt(formula, data,residual_centering,centered)

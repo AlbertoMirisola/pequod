@@ -8,14 +8,16 @@ Moderated regression with residual centering}
 Fit moderated linear regression with both residual centering and mean centering methods. 
 }
 \usage{
-lmres(formula, data, residual_centering, centered, ...)
-\method{lmres}{default}(formula, data, residual_centering=FALSE, centered = "none", ...)
+lmres(formula, data, residual_centering, centered, subset = NULL, ...)
+\method{lmres}{default}(formula, data, residual_centering=FALSE,
+    centered = "none", subset = NULL, ...)
 
 }
 %- maybe also 'usage' for other objects documented here.
 \arguments{
   \item{formula}{
-an object of class "formula": a symbolic description of the model to be fitted. 
+An object of class "formula", or a character string that can be converted to
+one: a symbolic description of the model to be fitted.
 }
   \item{data}{
 a data frame
@@ -29,13 +31,27 @@ absent from \code{data}. The default \code{"none"} disables mean centering.
  \item{residual_centering}{
 "FALSE" generate a moderated using standard lm regression, "TRUE" generate a moderated regression with residuals centering
 }
+  \item{subset}{
+An optional vector selecting observations, such as a logical condition or
+numeric row indices. It is evaluated first in \code{data}, then in the
+environment of \code{formula} (the calling environment for a character
+formula). Selection occurs before mean centering, residual centering, and
+model fitting. Omitted or \code{NULL} uses all rows. A selection containing
+no rows raises an error.
+}
   \item{\dots}{
-%%     ~~Describe \code{\dots} here~~
+Reserved for additional arguments; currently unused by the default method.
 }
 }
 \details{
 Moderated regression  without residual centering : For any interaction term,  the product is computed  and  entered in the final model. In order to perform a mean centered moderated regression, predictors must be centered
 Moderated regression with residual centering: For any interaction term with order n, a regression with low order terms (n-1) is computed, and Interaction residuals are entered in the final model.
+
+When \code{subset} is supplied, the result is equivalent to passing the
+selected rows of \code{data} to \code{lmres()}. Means are computed within
+those rows, and all intermediate and final regressions use the selected
+data. Existing missing-value handling is applied after selection: means
+ignore missing values and model fitting omits incomplete cases.
 }
 \value{
 lmres returns an object of class "lmres". 
@@ -91,9 +107,10 @@ Alberto Mirisola and Luciano Seta
 	data(Highway1)
 	model3<-lmres(rate~len*trks*sigs1, centered=c("len","trks","sigs1"),data=Highway1)
 
-## The function is currently defined as
-function (formula, data, centered, ...) 
-UseMethod("lmres")
+## Select manual-transmission cars before centering and fitting
+model_subset <- lmres(mpg ~ wt * hp, data = mtcars, subset = am == 1,
+                      centered = c("wt", "hp"))
+nobs(model_subset$Stepfin)
 }
 % Add one or more standard keywords, see file 'KEYWORDS' in the
 % R documentation directory.
