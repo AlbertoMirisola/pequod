@@ -147,7 +147,7 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		t_value <- t_num/slope_se
 		dimm <- dim(regr$model)
 		df_t <- dimm[1] - dimm[2]
-		p_value <- 2 * (1 - pt(abs(t_value), df = df_t))
+		p_value <- 2 * pt(abs(t_value), df = df_t, lower.tail = FALSE)
 		
 		resu <- cbind(slope, slope_se, t_value, p_value)
 		colnames(resu) <- c("simple slope", "standard error", 
@@ -416,7 +416,7 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		t_value <- pslope/pslope_se
 		dimm <- dim(regr$model)
 		df_t <- dimm[1] - dimm[2]
-		p_value <- 2 * (1 - pt(abs(t_value), df = df_t))
+		p_value <- 2 * pt(abs(t_value), df = df_t, lower.tail = FALSE)
 		
 		resu <- cbind(pslope, pslope_se, t_value, p_value)
 		rownames(resu) <- mo
@@ -437,7 +437,7 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		
 		difslo <- c(d12, d13, d14, d24, d23, d34)
 		
-		p_value1 <- 2 * (1 - pt(abs(difslo), df = df_t))
+		p_value1 <- 2 * pt(abs(difslo), df = df_t, lower.tail = FALSE)
 		
 		b_value <- p_value1 * 6
 		maxx <- c(1, 1, 1, 1, 1, 1)
@@ -509,7 +509,7 @@ summary.simpleSlope <- function(object, ...) {
 		
 		#Simple slope
 		simple_slope <- object$simple_slope
-		simple_slope <- round(simple_slope, 4)
+		simple_slope[, 1:3] <- round(simple_slope[, 1:3], 4)
 		
 		
 		#Bauer & Curran
@@ -531,10 +531,10 @@ summary.simpleSlope <- function(object, ...) {
 		
 		#Simple slope
 		simple_slope <- object$simple_slope
-		simple_slope <- round(simple_slope, 4)
+		simple_slope[, 1:3] <- round(simple_slope[, 1:3], 4)
 		
 		delta_slope <- object$delta_slope
-		delta_slope <- round(delta_slope, 4)
+		delta_slope[, 1] <- round(delta_slope[, 1], 4)
 		
 		#output list
 		sout <- list(nomY = object$nomY, orde = orde, Points = Points, 
@@ -579,7 +579,7 @@ print.summary.simpleSlope <- function(x, ...) {
 		cat("** Slope Difference Test (( df=", x$Df, "); Dawson & Richter, 2006) **\n")
 		
 		printCoefmat(x$delta_slope, P.values = TRUE, has.Pvalue = TRUE, 
-			justify = "centre")
+			cs.ind = integer(0), tst.ind = 1, justify = "centre")
 	}
 	
 }

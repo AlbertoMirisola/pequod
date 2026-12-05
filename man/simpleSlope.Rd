@@ -43,6 +43,11 @@ standard-error derivation in the Appendix, p. 926: \eqn{+2 W_L s_{47}} and
 \eqn{+2 Z_L s_{57}}. These correct the inconsistent minus signs in the
 test-statistic column of Table 2, p. 920. Here \eqn{W_L} and \eqn{Z_L} are the
 actual low moderator values, including their signs.
+
+Two-sided t-test p-values are computed directly from the upper tail of the
+t distribution to preserve the precision of small probabilities. Ordinary
+and Bonferroni p-values are retained without rounding in the returned object
+and its summary.
 }
 \value{
 simpleSlope returns an object of class "simpleSlope". 

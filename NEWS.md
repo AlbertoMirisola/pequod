@@ -2,6 +2,13 @@
 
 ## Bug fixes
 
+- Preserve p-value precision throughout `simpleSlope()` and its summaries.
+  Compute two-sided t-test probabilities directly from the upper tail and
+  retain ordinary and Bonferroni p-values without rounding in the summary
+  objects. Format both probability columns of slope difference tables only
+  when printing, avoiding premature zeros. Slopes, standard errors, t
+  statistics, degrees of freedom, and rounding of other summary fields
+  are unchanged.
 - Draw each simple slope once in two-way `PlotSlope()` plots. Previously,
   duplicated plot data caused each segment and endpoint to be drawn twice.
   Statistical estimates and three-way plots are unchanged.
