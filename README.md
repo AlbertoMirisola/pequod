@@ -18,6 +18,10 @@ and visualize two-way and three-way interactions.
 
 ## Installation
 
+The default branch, `main`, contains the stable version of this moderated
+regression package. Install it from this GitHub repository using the commands
+below.
+
 Install the package from GitHub using
 [`devtools`](https://devtools.r-lib.org/reference/remote-reexports.html):
 
@@ -44,6 +48,32 @@ and `car`, if they are missing. After installation, load the package in R:
 ```r
 library(pequod)
 ```
+
+### Development version
+
+New work takes place on the [`develop` branch](https://github.com/AlbertoMirisola/pequod/tree/develop).
+It is experimental and may change before release. To try it explicitly:
+
+```r
+devtools::install_github("AlbertoMirisola/pequod", ref = "develop")
+```
+
+Use a separate R library or project environment when testing development
+versions: installing another version of `pequod` in the same library replaces
+the installed version.
+
+### Historical stable version
+
+Version `0.0-5` is preserved in the
+[`v0.0-5` release](https://github.com/AlbertoMirisola/pequod/releases/tag/v0.0-5).
+To install this specific version even after future releases:
+
+```r
+devtools::install_github("AlbertoMirisola/pequod", ref = "v0.0-5")
+```
+
+The development version will become official only after validation and the
+maintainer's explicit approval. Published release tags will be kept unchanged.
 
 ## Quick start
 
