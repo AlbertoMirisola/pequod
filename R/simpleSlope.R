@@ -172,10 +172,24 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		
 		
 		del <- (b^2) - a * co
-		x1 <- (-b - sqrt(del))/a
-		x2 <- (-b + sqrt(del))/a
-		
-		int <- cbind(min(c(x1, x2)), max(c(x1, x2)))
+		jn_status <- NULL
+		if (is.finite(del) && del < 0) {
+			# Account for cancellation in the quadratic coefficients as well
+			# as the discriminant. A near-zero negative value is uncertain.
+			scale_a <- critical_t^2 * abs(macov[posint2, posint2]) + regr$coef[[posint2]]^2
+			scale_b <- critical_t^2 * abs(macov[pos_pred, posint2]) +
+				abs(regr$coef[[pos_pred]] * regr$coef[[posint2]])
+			scale_c <- critical_t^2 * abs(macov[pos_pred, pos_pred]) + regr$coef[[pos_pred]]^2
+			tolerance <- 64 * .Machine$double.eps * (scale_b^2 + scale_a * scale_c)
+			jn_status <- if (is.finite(tolerance) && a > 0 && del < -tolerance) {
+				"no_real_roots"
+			} else "unavailable"
+			int <- matrix(NA_real_, nrow = 1, ncol = 2)
+		} else {
+			x1 <- (-b - sqrt(del))/a
+			x2 <- (-b + sqrt(del))/a
+			int <- cbind(min(c(x1, x2)), max(c(x1, x2)))
+		}
 		colnames(int) <- c("lower CI", "upper CI")
 		rownames(int) <- nomZ
 		
@@ -185,6 +199,7 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		pippo <- list(nomY = nomY, nomX = nomX, X_1L = X_1L, 
 			X_1H = X_1H, orde = orde, Points = pmatr, simple_slope = resu, 
 			conf95 = int, Df = df_t)
+		if (!is.null(jn_status)) pippo$jn_status <- jn_status
 	}
 	
 	
@@ -492,6 +507,7 @@ summary.simpleSlope <- function(object, ...) {
 		#output list
 		sout <- list(nomY = object$nomY, orde = orde, Points = Points, 
 			simple_slope = simple_slope, conf95 = conf95, Df = object$Df)
+		if (!is.null(object$jn_status)) sout$jn_status <- object$jn_status
 	}
 	
 	if (object$orde == 3) {
@@ -544,7 +560,13 @@ print.summary.simpleSlope <- function(x, ...) {
 		
 		cat("** Bauer & Curran 95% CI **\n")
 		cat("\n")
-		printCoefmat(x$conf95, justify = "centre")
+		if (identical(x$jn_status, "no_real_roots")) {
+			cat("No real Johnson-Neyman bounds: the conditional slope is not significant at the 0.05 level.\n")
+		} else if (identical(x$jn_status, "unavailable")) {
+			cat("Johnson-Neyman bounds could not be determined reliably.\n")
+		} else {
+			printCoefmat(x$conf95, justify = "centre")
+		}
 	}
 	
 	if (x$orde == 3) {

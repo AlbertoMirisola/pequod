@@ -2,6 +2,12 @@
 
 ## Bug fixes
 
+- Handle negative Johnson-Neyman discriminants without generating square-root
+  warnings. Confirmed absence of real bounds is represented by two `NA` limits
+  and `jn_status = "no_real_roots"`; the summary explains that there is no
+  significant region at the 0.05 level. Numerically uncertain cases receive
+  `jn_status = "unavailable"` without a significance conclusion. Existing real
+  bounds, simple slope tests, and three-way results are unchanged.
 - Use `qt(0.975, Df)` instead of the fixed large-sample value 1.96 for the
   two-way Johnson-Neyman region of significance in `simpleSlope()`. The bounds
   now use the same t reference distribution as the simple slope tests and

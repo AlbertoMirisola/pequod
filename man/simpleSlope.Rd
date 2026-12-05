@@ -65,6 +65,16 @@ tests, rather than the fixed large-sample approximation 1.96. At finite
 boundaries, the two-sided test of the conditional slope has p-value 0.05.
 The bounds are expressed on the moderator scale used in the fitted model,
 which is the centered scale when the moderator was mean-centered.
+
+When a clearly negative discriminant confirms that no real Johnson-Neyman
+bounds exist and the quadratic coefficient is positive, \code{conf95} contains
+two \code{NA_real_} values and \code{jn_status} is \code{"no_real_roots"}.
+The conditional slope is then not significant at the 0.05 level for any
+moderator value under the test used. Negative discriminants too close to zero
+relative to floating-point precision, or with an incompatible quadratic
+coefficient, instead yield \code{jn_status = "unavailable"} and two \code{NA}
+limits; no significance conclusion is drawn. Nonnegative discriminants retain
+the existing calculation. Slopes and their tests remain available in either case.
 }
 \value{
 simpleSlope returns an object of class "simpleSlope". 
@@ -78,7 +88,12 @@ An object of class "simpleSlope" is a list containing at least the following com
 \item{delta_slope}{(only for three way interaction)a matrix summarizing difference slope tests } 
 \item{Df}{degree of freedom} 
 \item{conf95}{(only for two-way interactions) the lower and upper moderator
-values delimiting the Johnson-Neyman region of significance at the 0.05 level.}
+values delimiting the Johnson-Neyman region of significance at the 0.05 level,
+or two \code{NA} values in the cases described above.}
+\item{jn_status}{Optional, for two-way interactions with a negative discriminant:
+\code{"no_real_roots"} for confirmed absence of real bounds, or
+\code{"unavailable"} when the bounds cannot be classified reliably.
+This component is absent for the usual real-bound calculation.}
 
 
 }

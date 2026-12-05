@@ -29,6 +29,14 @@ summary is printed; the usual R display threshold applies to the simple slope
 and Bonferroni p-value columns. Significance stars in the slope difference
 table refer to the Bonferroni-adjusted p-values.
 
+For two-way results carrying \code{jn_status}, the summary retains this status.
+With \code{"no_real_roots"}, printing explains that there are no real
+Johnson-Neyman bounds and no significant region at the 0.05 level. With
+\code{"unavailable"}, printing reports that the bounds could not be determined
+reliably, without a significance conclusion. The \code{conf95} matrix retains
+two \code{NA} limits. Older objects without this status retain the usual display;
+missing limits alone are not interpreted as evidence of nonsignificance.
+
 }
 
 \author{
