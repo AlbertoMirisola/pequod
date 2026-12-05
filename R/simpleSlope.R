@@ -353,9 +353,10 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		
 		d13 <- (b4 + b7 * WH)/sqrt(s44 + (WH^2) * s77 + 2 * WH * 
 			s47)
-		d24 <- (b4 + b7 * WL)/sqrt(s44 + (WL^2) * s77 - 2 * WL * 
+		# Dawson & Richter (2006), Appendix, p. 926: WL and ZL are signed values.
+		d24 <- (b4 + b7 * WL)/sqrt(s44 + (WL^2) * s77 + 2 * WL *
 			s47)
-		d34 <- (b5 + b7 * ZL)/sqrt(s55 + (ZL^2) * s77 - 2 * ZL * 
+		d34 <- (b5 + b7 * ZL)/sqrt(s55 + (ZL^2) * s77 + 2 * ZL *
 			s57)
 		d14 <- (b4 * (ZH - ZL) + b5 * (WH - WL) + b7 * (ZH * 
 			WH - ZL * WL))/sqrt(((ZH - ZL)^2) * s44 + ((WH - 

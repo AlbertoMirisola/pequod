@@ -2,6 +2,12 @@
 
 ## Bug fixes
 
+- Correct two covariance signs in the three-way slope difference tests in
+  `simpleSlope()`, following Dawson and Richter (2006), Appendix, p. 926.
+  The affected comparisons hold one moderator at its low value (cases c and d
+  in the paper). Their t statistics and ordinary/Bonferroni p-values may change.
+  The previous signs matched the inconsistent test-statistic column of Table 2;
+  the corrected signs agree with the standard-error column and the Appendix.
 - Match variable names in `centered` exactly, so that requests such as `"x"`
   cannot select a different column such as `"x2"` or `"x.extra"`. Unknown
   names now produce an error listing the missing variables. The mean-centering

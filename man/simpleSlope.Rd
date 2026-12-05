@@ -36,6 +36,13 @@ a character vector of coded variables
 \details{
 	Simple slope analysis for moderated regression. If two way interaction is analyzed, the function computes simple slope analysis and region of significance( Bauer & Curran, 2005). 
 	If three way interaction is analyzed, the function compute simple slope analysis and difference slope test (Dawson and Richter, 2006).
+
+For slope difference tests with one moderator held at its low value (cases c
+and d in Dawson and Richter, 2006), the covariance terms follow the general
+standard-error derivation in the Appendix, p. 926: \eqn{+2 W_L s_{47}} and
+\eqn{+2 Z_L s_{57}}. These correct the inconsistent minus signs in the
+test-statistic column of Table 2, p. 920. Here \eqn{W_L} and \eqn{Z_L} are the
+actual low moderator values, including their signs.
 }
 \value{
 simpleSlope returns an object of class "simpleSlope". 
@@ -56,7 +63,7 @@ An object of class "simpleSlope" is a list containing at least the following com
 -Bauer, D. J., & Curran, P. J. (2005). Probing Interactions in Fixed and Multilevel Regression: Inferential and Graphical Techniques. Multivariate Behavioral Research, 40(3), 373-400.
 -Cohen, J., Cohen, P.,West, S. G.,& Aiken, L. S. (2003). Applied multiple regression/correlation analyses
 for the behavioral sciences (3rd ed.). Mahwah, NJ: Lawerence Erlbaum Associates, Inc.
-- Dawson, J. F., and Richter, W. (2006) Probing Three-Way interactions in moderated multiple regression: Development and application of a slope difference test. Journal of Applied Psychology, 4, 917-926. 
+- Dawson, J. F., and Richter, A. W. (2006) Probing Three-Way Interactions in Moderated Multiple Regression: Development and Application of a Slope Difference Test. Journal of Applied Psychology, 91(4), 917-926. \doi{10.1037/0021-9010.91.4.917}
 }
 \author{
 Alberto Mirisola and Luciano Seta 
