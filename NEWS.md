@@ -2,6 +2,9 @@
 
 ## Bug fixes
 
+- Apply `limitx` and `limity` in `PlotSlope()` independently of `namex` and
+  `namey`, for both two-way and three-way interactions. Explicit limits now
+  also work with the default axis labels; automatic limits remain the default.
 - Correct two covariance signs in the three-way slope difference tests in
   `simpleSlope()`, following Dawson and Richter (2006), Appendix, p. 926.
   The affected comparisons hold one moderator at its low value (cases c and d

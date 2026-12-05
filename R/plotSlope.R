@@ -7,6 +7,10 @@ PlotSlope <- function(object, namemod = "default",
 	nomX <- object$nomX
 	X_1L <- object$X_1L
 	X_1H <- object$X_1H
+	if (namex == "default") namex <- nomX
+	if (namey == "default") namey <- nomY
+	xlimits <- if (length(limitx) == 2) limitx else NULL
+	ylimits <- if (length(limity) == 2) limity else NULL
 	
 	if (object$orde == 2) {
 		nam <- dimnames(object$simple_slope)[1]
@@ -22,7 +26,8 @@ PlotSlope <- function(object, namemod = "default",
 		names(mat) <- c("fact", "xini", "yini", "xend", "yend")
 		p <- ggplot(mat, aes(x = xini, y = yini))
 		p1 <- p + geom_segment(aes(xend = xend, yend = yend))
-		p1 <- p1 + scale_x_continuous(nomX) + scale_y_continuous(nomY)
+		p1 <- p1 + scale_x_continuous(namex, limits = xlimits) +
+			scale_y_continuous(namey, limits = ylimits)
 		p1 <- p1 + geom_point(size = 3, aes(shape = factor(fact))) + 
 			geom_point(aes(x = xend, y = yend, shape = factor(fact)), 
 				size = 3)
@@ -38,27 +43,6 @@ PlotSlope <- function(object, namemod = "default",
 			p1 <- p1 + scale_shape(name = "Moderator", breaks = c(5, 
 				6), labels = namemod)
 		}
-		
-		if (namex != "default") {
-			if (length(limitx) == 2) {
-				p1 <- p1 + scale_x_continuous(namex, limits = limitx)
-			}
-			else {
-				p1 <- p1 + scale_x_continuous(namex)
-			}
-			
-		}
-		
-		if (namey != "default") {
-			if (length(limity) == 2) {
-				p1 <- p1 + scale_y_continuous(namey, limits = limity)
-			}
-			else {
-				p1 <- p1 + scale_y_continuous(namey)
-			}
-		}
-		
-		
 		
 		return(p1)
 	}
@@ -81,7 +65,8 @@ PlotSlope <- function(object, namemod = "default",
 		names(mat) <- c("fact", "xini", "yini", "xend", "yend")
 		p <- ggplot(mat, aes(x = xini, y = yini))
 		p1 <- p + geom_segment(aes(xend = xend, yend = yend))
-		p1 <- p1 + scale_x_continuous(nomX) + scale_y_continuous(nomY)
+		p1 <- p1 + scale_x_continuous(namex, limits = xlimits) +
+			scale_y_continuous(namey, limits = ylimits)
 		p1 <- p1 + geom_point(size = 3, aes(shape = factor(fact))) + 
 			geom_point(aes(x = xend, y = yend, shape = factor(fact)), 
 				size = 3)
@@ -97,28 +82,7 @@ PlotSlope <- function(object, namemod = "default",
 			p1 <- p1 + scale_shape(name = "Moderators Combination", 
 				breaks = c(5, 6, 7, 8), labels = namemod)
 		}
-		p2 <- p1
-		
-		if (namex != "default") {
-			if (length(limitx) == 2) {
-				p2 <- p2 + scale_x_continuous(namex, limits = limitx)
-			}
-			else {
-				p2 <- p2 + scale_x_continuous(namex)
-			}
-			
-		}
-		
-		if (namey != "default") {
-			if (length(limity) == 2) {
-				p2 <- p2 + scale_y_continuous(namey, limits = limity)
-			}
-			else {
-				p2 <- p2 + scale_y_continuous(namey)
-			}
-		}
-		
-		return(p2)
+		return(p1)
 	}
 	
 }
