@@ -1,339 +1,141 @@
-#(formula=BF_OP2 ~BF_OP1+BF_OP4+BF_OP3+ BF_OP4*BF_OP3,data=esame)
+# Build an lm formula on the expanded, numeric design columns. Constructing it
+# from symbols also quotes non-syntactic column names without parsing user text.
+stage_formula <- function(response, predictors, intercept, env) {
+    rhs <- lapply(predictors, as.name)
+    if (!intercept) rhs <- c(list(0), rhs)
+    if (!length(rhs)) rhs <- list(1)
+    rhs <- Reduce(function(lhs, term) call("+", lhs, term), rhs)
+    as.formula(call("~", as.name(response), rhs), env = env)
+}
 
-######################################################################
-######################################################################
+# Replace each product by its residual after projection onto the model's
+# included lower-order terms involving only variables in that product. For a
+# three-way term the two-way columns have already been residualized. Including
+# exactly the fitted intercept convention preserves each stage's column space.
+residualize_products <- function(design, assignment, term_order, factors) {
+    membership <- factors != 0
+    for (degree in seq.int(2L, max(term_order))) {
+        for (term in which(term_order == degree)) {
+            outside <- !membership[, term]
+            nested <- colSums(membership[outside, , drop = FALSE]) == 0
+            parents <- which(nested & term_order < degree)
+            lower <- assignment == 0L | assignment %in% parents
+            product <- assignment == term
+            if (any(lower) && any(product)) {
+                products <- design[, product, drop = FALSE]
+                projection <- stats::lm.fit(design[, lower, drop = FALSE], products)
+                residuals <- matrix(projection$residuals, nrow = nrow(design))
+                # lm's QR tests independence against the norm of the original
+                # column. Reusing an almost-zero residual as a new column
+                # would instead test against the norm of its rounding error.
+                for (j in seq_len(ncol(products))) {
+                    scale <- max(abs(products[, j]))
+                    if (scale == 0 || sum((residuals[, j] / scale)^2) <
+                        projection$qr$tol^2 * sum((products[, j] / scale)^2)) {
+                        residuals[, j] <- 0
+                    }
+                }
+                design[, product] <- residuals
+            }
+        }
+    }
+    design
+}
 
-	#########################################################
-	#                GENERAL FORMULA                        #
-	#########################################################
+stage_betas <- function(fit) {
+    design <- model.matrix(fit)
+    b <- coef(fit)
+    predictor <- attr(design, "assign") != 0L
+    beta <- b
+    beta[!predictor] <- NA_real_
+    # The historical beta vector leaves the intercept's NA entry unnamed.
+    names(beta)[!predictor] <- ""
+    if (any(predictor)) {
+        sx <- vapply(seq_len(ncol(design))[predictor],
+                     function(i) sd(design[, i]), numeric(1L))
+        beta[predictor] <- b[predictor] * sx / sd(fit$model[[1L]])
+    }
+    beta
+}
 
-preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
-	
-   ## Centering ###################
-	
-	# dataframe for uncentered continuous predictors
-	if("none" %in%centered){ 
-		tempdata1<-data
-		}
-	
-	# dataframe for mean-centered continuous predictors	
-		else{
-			vpos<-match(centered, names(data))
-			if(anyNA(vpos)){
-				stop("Variables in 'centered' not found in 'data': ",
-					paste(encodeString(centered[is.na(vpos)], quote="\""),
-						collapse=", "), call.=FALSE)
-				}
-	
-	
-	centr<-function(k){
-		k-mean(k,na.rm=T)
-		}
-	
-	
-	tempdata<-data
-	tempdata1<-data
-	
-	if(length(vpos)==1){
-		a<-centr((data)[,vpos])		                                     
-		tempdata1[,vpos]<-a
-		}
-		else{
-			tempdata<-apply(tempdata[,vpos],2,centr)
-			tempdata1[,vpos]<-tempdata
-			tempdata1<-as.data.frame(tempdata1)}
-			}
-	
-	
-	
-	
-   ## collinear lm model, model matrix and variable names 
-	
-	x<-lm( formula,tempdata1,na.action = na.omit)
-	xm<-model.matrix(x)
-	xmname<-dimnames(xm)[[2]]
-	
-	## return a list of variable names without ":" 
-	jj<-strsplit(xmname,":")
-	
-	# return number of elements in the list (order)	
-	n<-0
-	k<-0
-	ljj<-length(jj)
-	for(i in (1:ljj)){
-		n<-n+1
-		k[n]<-length(jj[[i]])
-		}
+preditt <- function(formula, data, residual_centering = FALSE, centered = "none") {
+    if (!"none" %in% centered) {
+        absent <- centered[is.na(match(centered, names(data)))]
+        if (length(absent)) {
+            stop("Variables in 'centered' not found in 'data': ",
+                 paste(encodeString(absent, quote = '"'), collapse = ", "),
+                 call. = FALSE)
+        }
+        for (name in unique(centered)) {
+            data[[name]] <- data[[name]] - mean(data[[name]], na.rm = TRUE)
+        }
+    }
 
-    # order frequencies table 
-	tab<-table(k) 
+    # Use one complete-case sample and preserve lm's coding of factor levels.
+    original <- lm(formula, data = data, na.action = na.omit)
+    terms <- original$terms
+    if (length(attr(terms, "offset"))) {
+        stop("Formula offsets are not supported by lmres().", call. = FALSE)
+    }
+    design <- model.matrix(original)
+    assignment <- attr(design, "assign")
+    term_order <- attr(terms, "order")
+    order <- max(1L, term_order)
+    if (order > 3L) {
+        stop("Maximum supported interaction order is three.", call. = FALSE)
+    }
+    intercept <- as.logical(attr(terms, "intercept"))
+    if (residual_centering && order > 1L) {
+        design <- residualize_products(design, assignment, term_order,
+                                       attr(terms, "factors"))
+    }
 
-	# as data.frame model matrix 
-	matrx<-xm[,]
-	matrxx<-as.data.frame(matrx)
+    # Assignment 0 denotes the intercept. Positive assignments point to
+    # formula terms, independent of how many columns each term contributes.
+    column_order <- c(0L, term_order)[assignment + 1L]
+    predictor <- assignment != 0L
+    design <- design[, predictor, drop = FALSE]
+    column_order <- column_order[predictor]
+    expanded_names <- gsub(":", ".XX.", colnames(design), fixed = TRUE)
+    response <- names(original$model)[1L]
+    if (anyDuplicated(c(response, expanded_names))) {
+        stop("Expanded model columns must have unique names.", call. = FALSE)
+    }
+    fit_data <- original$model[1L]
+    for (i in seq_along(expanded_names)) {
+        fit_data[[expanded_names[i]]] <- design[, i]
+    }
 
+    # Keep only the expanded columns in the formula environment so that stage
+    # calls can be refitted after lmres() returns. All stages share these data.
+    stage_env <- list2env(as.list(fit_data), parent = asNamespace("stats"))
+    names(stage_env[[response]]) <- rownames(fit_data)
+    fits <- vector("list", order)
+    output <- list(regr.order = order)
+    for (degree in seq_len(order)) {
+        stage <- if (degree == order) "Stepfin" else c("StepI", "StepII")[degree]
+        f <- stage_formula(response, expanded_names[column_order <= degree],
+                           intercept, stage_env)
+        fit <- lm(f, data = fit_data)
+        fit$call <- call("lm", formula = f)
+        fits[[degree]] <- fit
+        output[[paste0("formula.", stage)]] <- paste(deparse(f, width.cutoff = 500L),
+                                                     collapse = " ")
+        output[[paste0("beta.", stage)]] <- stage_betas(fit)
+        output[[stage]] <- fit
+    }
+    if (order > 1L) {
+        output$F_change <- do.call(anova, fits)
+    }
+    output$residual_centering <- residual_centering
+    if (residual_centering && order > 1L) {
+        # The equivalent product-basis model already fitted above supplies
+        # conditional effects and their covariance on the predictor scale.
+        output$raw.fit <- original
+    }
+    output
+}
 
-    # number of terms of order x
-	fI<-length(jj[k==1])  #number of first order terms + intercept
-	fII<-length(jj[k==2]) #number of second order terms 
-	fIII<-length(jj[k==3])#number of third order terms 
-	fIV<-length(jj[k==4]) ##number of fourth order terms 
-
-	 # exit and warning if number of fourth order terms >0
-	if (fIV>0){
-		print("maximum possible interaction <= 3")
-		stop()
-		}
-
-	# replacing .XX. to :
-	nomres<-gsub(":",".XX.",xmname)
-	ert<-matrxx
-	colnames(ert)<-nomres
-
-
-	# first order matrix
-	matrx1<-ert[,(2:fI)]
-
-	# second order matrix
-	
-	if(fII>0){
-		nres2<-nomres[(fI+1):(fI+fII)]
-		matrx2<-ert[,(fI+1):(fI+fII)]
-		}
-
-	if(fII==1){
-		matrx2<-as.matrix(matrx2,ncol=1)
-		}
-
-	if(fII>0){
-		colnames(matrx2)<-nres2}
-
-
-	# third order matrix
-	if (fIII>0){
-		matrx3<-ert[,(fI+fII+1):(fI+fII+fIII)]
-		nres3<-nomres[(fI+fII+1):(fI+fII+fIII)]
-
-	if(fIII==1){
-		matrx3<-as.matrix(matrx3,ncol=1)
-		}
-
-	colnames(matrx3)<-nres3
-		}
-	
-	
-	if(residual_centering== FALSE){
-		
-		if(fI>0){
-		mod2<-matrx1
-		
-		modfin<-cbind(x$model[1],mod2)	
-	ind<-paste(names(mod2)[1:length(names(mod2))],collapse="+")
-	
-	#  first order regression
-	formulax<-paste(names(x$model)[1],"~",ind)
-	ortx<-lm(formula=formulax,data=modfin)
-    pippox<-(ortx)
-
-	#beta for first order regression (copied from QuantPsych package)
-    coe<-pippox$coefficients[2:length(pippox$coefficients)]
-    sy<-sapply(pippox$model[1],sd)
-    sx<-sapply(pippox$model[2:length(pippox$coefficients)],sd)
-    beta.stepI<-coe * sx/sy
-	beta.stepI<- c(NA,beta.stepI)
-		
-		}
-		
-		if(fII>0){
-		
-			# new matrix: first order terms + second order residuals
-	mod2<-cbind(matrx1,matrx2)
-	modfin<-cbind(x$model[1],mod2)	
-	# string of indipendent variables (first order + second order residual interactions)
-	indxx<-paste(names(mod2)[1:length(names(mod2))],collapse="+")
-	
-	# second order orthogonalized regression
-		formulaxx<-paste(names(x$model)[1],"~",indxx)
-		ortxx<-lm(formula=formulaxx,data=modfin)
-		pippoxx<-(ortxx)
-			
-			# beta for second order regression (copied from QuantPsych package)
-		coe2<-pippoxx$coefficients[2:length(pippoxx$coefficients)]
-		sy2<-sapply(pippoxx$model[1],sd)
-		sx2<-sapply(pippoxx$model[2:length(pippoxx$coefficients)],sd)
-		beta.stepII<-coe2 * sx2/sy2
-		beta.stepII<- c(NA,beta.stepII)
-			}
-			
-			if (fIII>0){
-		
-	# new matrix: first order terms + second order residuals + third order terms
-		mod2<-cbind(matrx1,matrx2,matrx3)
-			
-			
-	modfin<-cbind(x$model[1],mod2)	
-		
-		# third order orthogonalized regression
-		ind3<-paste(names(mod2)[1:length(names(mod2))],collapse="+")
-		formula3<-paste(names(x$model)[1],"~",ind3)
-		ortxxx<-lm(formula=formula3,data=modfin)
-		pippoxxx<-(ortxxx)
-	
-	# beta for third order regression (copied from QuantPsych package)
-		coe3<-pippoxxx$coefficients[2:length(pippoxxx$coefficients)]
-		sy3<-sapply(pippoxxx$model[1],sd)
-		sx3<-sapply(pippoxxx$model[2:length(pippoxxx$coefficients)],sd)
-		beta.stepIII<-coe3 * sx3/sy3
-		beta.stepIII<- c(NA,beta.stepIII)
-		
-		}
-		
-		}
-	
-	
-	
-	
-  ## lm with orthogonalized interactions ###################	
-	if(residual_centering== TRUE){
-		
-		
-	# string of indipendent variables (first order)
-	ind<- paste(colnames(matrx1)[1:(dim(matrx1)[2])], collapse="+")
-	
-	
-	
-	# STEP I: FIRST ORDER #
-	if(fI>0){
-		mod2<-matrx1
-		
-		modfin<-cbind(x$model[1],mod2)	
-		
-	#  first order regression
-	formulax<-paste(names(x$model)[1],"~",ind)
-	ortx<-lm(formula=formulax,data=modfin)
-    pippox<-(ortx)
-
-	#beta for first order regression (copied from QuantPsych package)
-    coe<-pippox$coefficients[2:length(pippox$coefficients)]
-    sy<-sapply(pippox$model[1],sd)
-    sx<-sapply(pippox$model[2:length(pippox$coefficients)],sd)
-    beta.stepI<-coe * sx/sy
-	beta.stepI<- c(NA,beta.stepI)
-		
-		}
-	
-	#second order residuals loop
-	if(fII>0){
-		formula1<-0
-		res<-matrix(0,nrow=nrow(matrx2),ncol=fII)
-		colnames(res)<-nres2
-		n<-0
-		for(i in (1:fII)){
-			n<-n+1	
-			jj<-strsplit(dimnames(matrx2)[[2]][i],".XX.")
-			ind <- paste(jj[[1]], collapse="+")
-			
-			formula1[n]<-paste(dimnames(matrx2)[[2]][i],"~", ind)
-			res[,n]<-as.vector(residuals(lm(formula1[n],data=ert)))
-			}
-			# new matrix: first order terms + second order residuals
-	mod2<-cbind(matrx1,res)
-	modfin<-cbind(x$model[1],mod2)	
-	# string of indipendent variables (first order + second order residual interactions)
-	indxx<-paste(names(mod2)[1:length(names(mod2))],collapse="+")
-	
-	# second order orthogonalized regression
-		formulaxx<-paste(names(x$model)[1],"~",indxx)
-		ortxx<-lm(formula=formulaxx,data=modfin)
-		pippoxx<-(ortxx)
-			
-			# beta for second order regression (copied from QuantPsych package)
-		coe2<-pippoxx$coefficients[2:length(pippoxx$coefficients)]
-		sy2<-sapply(pippoxx$model[1],sd)
-		sx2<-sapply(pippoxx$model[2:length(pippoxx$coefficients)],sd)
-		beta.stepII<-coe2 * sx2/sy2
-		beta.stepII<- c(NA,beta.stepII)
-			}
-			
-			if (fIII>0){
-		
-	# new matrix: first order terms + second order residuals + third order terms
-		mod2<-cbind(matrx1,res,matrx3)
-			
-			#third order residuals loop	
-		formula2<-0
-		res2<-matrix(0,nrow=nrow(matrx3),ncol=fIII)
-		colnames(res2)<-nres3
-		n<-0
-		for(i in (1:fIII)){
-			n<-n+1	
-			jj<-strsplit(dimnames(matrx3)[[2]][i],".XX.")
-			inx <- paste(jj[[1]], collapse="+")
-			inxx<-paste(jj[[1]][1:2],collapse=".XX.")
-			inxxx<-paste(jj[[1]][c(1,3)],collapse=".XX.")
-			inxxxx<-paste(jj[[1]][2:3],collapse=".XX.")
-			indxx<-paste(inx,"+",inxx,"+",inxxx,"+",inxxxx)
-			
-			formula2[n]<-paste(dimnames(matrx3)[[2]][i],"~", indxx)
-			res2[,n]<-as.vector(residuals(lm(formula2[n],data=mod2)))
-			}
-		# new matrix: first order terms + second order residuals + third order residuals
-		mod2<-cbind(matrx1,res,res2)
-	modfin<-cbind(x$model[1],mod2)	
-		
-		# third order orthogonalized regression
-		ind3<-paste(names(mod2)[1:length(names(mod2))],collapse="+")
-		formula3<-paste(names(x$model)[1],"~",ind3)
-		ortxxx<-lm(formula=formula3,data=modfin)
-		pippoxxx<-(ortxxx)
-	
-	# beta for third order regression (copied from QuantPsych package)
-		coe3<-pippoxxx$coefficients[2:length(pippoxxx$coefficients)]
-		sy3<-sapply(pippoxxx$model[1],sd)
-		sx3<-sapply(pippoxxx$model[2:length(pippoxxx$coefficients)],sd)
-		beta.stepIII<-coe3 * sx3/sy3
-		beta.stepIII<- c(NA,beta.stepIII)
-		
-		}
-		}
-		
-	
-	
-		
-	
-	
-	
-
-	
-	# max order for the final regression
-	mo<-max(k)
-	
-	
-	
- ## output list ################### 
-
-	if(mo==1){
-	ort=list(regr.order=mo,formula.Stepfin=formulax,beta.Stepfin= beta.stepI, Stepfin=(pippox))}
-	if(mo==2){
-	ort=list(regr.order=mo,formula.StepI=formulax,formula.Stepfin=formulaxx,beta.StepI= beta.stepI,  beta.Stepfin= beta.stepII, StepI=(pippox),Stepfin=(pippoxx),F_change=anova(pippox,pippoxx))}
-	if(mo==3){
-	ort=list(regr.order=mo, formula.StepI=formulax,formula.StepII=formulaxx,formula.Stepfin=formula3,beta.StepI= beta.stepI,beta.StepII= beta.stepII,  beta.Stepfin= beta.stepIII,StepI=(pippox),StepII=(pippoxx),Stepfin=(pippoxxx),F_change=anova(pippox,pippoxx,pippoxxx))}
-	if(mo>3){
-	ort=list(regr.order=mo,Warning="maximum possible interaction <= 3")}
-	
-	return(ort)
-		}
-	
-	
-	
-	
-	
-	
-	#########################################################
-	#                OBJECT LMRES                           #
-	#########################################################
-	
-	
 	lmres<- function(formula,data,residual_centering,centered,subset=NULL, ...) UseMethod("lmres")
 	
  ## lmres default ################### 
@@ -375,7 +177,29 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	#                OBJECT SUMMARY LMRES                   #
 	#########################################################
 	
-	summary.lmres <- function(object, type="default",...){
+lmres_coefficient_table <- function(fit, beta) {
+    estimate <- coef(fit)
+    se <- sqrt(diag(vcov(fit)))
+    t_value <- estimate / se
+    table <- cbind(Estimate = as.numeric(estimate), StdErr = se,
+                   t.value = t_value, beta = as.numeric(beta),
+                   p.value = 2 * pt(abs(t_value), df = stats::df.residual(fit),
+                                    lower.tail = FALSE))
+    rownames(table) <- names(estimate)
+    table[, 1:4] <- round(table[, 1:4, drop = FALSE], 5)
+    table
+}
+
+# A hierarchy may start with a null model when only interactions are requested.
+lmres_f_statistic <- function(model_summary) {
+    if (is.null(model_summary$fstatistic)) {
+        return(c(value = NA_real_, numdf = NA_real_, dendf = NA_real_))
+    }
+    model_summary$fstatistic
+}
+
+summary.lmres <- function(object, type="default",...){
+        has_intercept <- attr(stats::terms(object$Stepfin), "intercept") == 1L
 		# Keep p-values and intermediate F statistics at full precision.
 		# printCoefmat() formats p-values when the summary is printed.
 		
@@ -391,18 +215,14 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	
 	
 	#collinearity
-			coll<- vif(object$Stepfin)
-			coll.vif<- coll
-			coll.tollerance<- 1/coll.vif
-			colli<- cbind(VIF=coll.vif,Tolerance=coll.tollerance)
-			colli<- round(colli,4)
+			colli <- NULL
+            if (has_intercept && length(coef(mm)) > 2L && !anyNA(coef(mm))) {
+                coll <- vif(mm)
+                colli <- round(cbind(VIF = coll, Tolerance = 1 / coll), 4)
+            }
 
 	#coefficients
-			se <- sqrt(diag(vcov(mm)))
-			tval <- coef(mm) / se
-			TAB <- cbind(Estimate = coef(mm),StdErr = se,t.value = tval,
-			beta=object$beta.Stepfin, p.value = 2*pt(-abs(tval), df=mm$df))
-			TAB[,1:4]<-round(TAB[,1:4],5)
+			TAB <- lmres_coefficient_table(mm, object$beta.Stepfin)
 
 	#residuals
 			resi<-summary(mm$residuals)
@@ -410,7 +230,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 
 	#fstatistic
 			su<-summary(mm)
-			fstatistic<-su$fstatistic
+			fstatistic <- lmres_f_statistic(su)
 
 	#R, R square and adjusted R square
 			R<-sqrt(su$r.squared)
@@ -440,16 +260,12 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 			formula1<-as.formula(object$formula.Stepfin)
 	
 	#coefficients
-			se <- sqrt(diag(vcov(mm)))
-			tval <- coef(mm) / se
-			TAB <- cbind(Estimate = coef(mm),StdErr = se,t.value = tval,
-			beta=object$beta.Stepfin, p.value = 2*pt(-abs(tval), df=mm$df))
-			TAB[,1:4]<-round(TAB[,1:4],5)
+			TAB <- lmres_coefficient_table(mm, object$beta.Stepfin)
 	
 			
 	#fstatistic
 			su<-summary(mm)
-			fstatistic<-su$fstatistic
+			fstatistic <- lmres_f_statistic(su)
 
 	#R, R square and adjusted R square
 			R<-sqrt(su$r.squared)
@@ -483,22 +299,14 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 			formulafin<-as.formula(object$formula.Stepfin)
 		
 	#coefficients step I
-			se <- sqrt(diag(vcov(mm1)))
-			tval <- coef(mm1) / se
-			TAB1 <- cbind(Estimate = coef(mm1),StdErr = se,t.value = tval,
-			beta=object$beta.StepI, p.value = 2*pt(-abs(tval), df=mm1$df))
-			TAB1[,1:4]<-round(TAB1[,1:4],5)
+			TAB1 <- lmres_coefficient_table(mm1, object$beta.StepI)
 	
 			MODEL_1<-as.matrix(c(NA,NA,NA,NA,NA))
 			MODEL_1<-t(MODEL_1)
 			rownames(MODEL_1)="-- Model 1 --"
 		
 	#coefficients step II
-			se <- sqrt(diag(vcov(mm)))
-			tval <- coef(mm) / se
-			TAB <- cbind(Estimate = coef(mm),StdErr = se,t.value = tval,
-			beta=object$beta.Stepfin, p.value = 2*pt(-abs(tval), df=mm$df))
-			TAB[,1:4]<-round(TAB[,1:4],5)
+			TAB <- lmres_coefficient_table(mm, object$beta.Stepfin)
 	
 			MODEL_2<-as.matrix(c(NA,NA,NA,NA,NA))
 			MODEL_2<-t(MODEL_2)
@@ -514,7 +322,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	
 	#fstatistic step I
 			su<-summary(mm1)
-			fstatistic<-su$fstatistic
+			fstatistic <- lmres_f_statistic(su)
 
 	#step I: R, R square and adjusted R square
 			R<-sqrt(su$r.squared)
@@ -528,7 +336,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 
 	#fstatistic step II
 			su<-summary(mm)
-			fstatistic<-su$fstatistic
+			fstatistic <- lmres_f_statistic(su)
 
 	#step II: R, R square and adjusted R square
 			R<-sqrt(su$r.squared)
@@ -569,33 +377,21 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 		
 		
 	#coefficients step I
-			se <- sqrt(diag(vcov(mm1)))
-			tval <- coef(mm1) / se
-			TAB1 <- cbind(Estimate = coef(mm1),StdErr = se,t.value = tval,
-			beta=object$beta.StepI, p.value = 2*pt(-abs(tval), df=mm1$df))
-			TAB1[,1:4]<-round(TAB1[,1:4],5)
+			TAB1 <- lmres_coefficient_table(mm1, object$beta.StepI)
 	
 			MODEL_1<-as.matrix(c(NA,NA,NA,NA,NA))
 			MODEL_1<-t(MODEL_1)
 			rownames(MODEL_1)="-- Model 1 --"
 	
 	#coefficients step II
-			se <- sqrt(diag(vcov(mm2)))
-			tval <- coef(mm2) / se
-			TAB2 <- cbind(Estimate = coef(mm2),StdErr = se,t.value = tval,
-			beta=object$beta.StepII, p.value = 2*pt(-abs(tval), df=mm2$df))
-			TAB2[,1:4]<-round(TAB2[,1:4],5)
+			TAB2 <- lmres_coefficient_table(mm2, object$beta.StepII)
 	
 			MODEL_2<-as.matrix(c(NA,NA,NA,NA,NA))
 			MODEL_2<-t(MODEL_2)
 			rownames(MODEL_2)="-- Model 2 --"
 		
 	#coefficients step III
-			se <- sqrt(diag(vcov(mm)))
-			tval <- coef(mm) / se
-			TAB <- cbind(Estimate = coef(mm),StdErr = se,t.value = tval,
-			beta=object$beta.Stepfin, p.value = 2*pt(-abs(tval), df=mm$df))
-			TAB[,1:4]<-round(TAB[,1:4],5)
+			TAB <- lmres_coefficient_table(mm, object$beta.Stepfin)
 	
 			MODEL_3<-as.matrix(c(NA,NA,NA,NA,NA))
 			MODEL_3<-t(MODEL_3)
@@ -612,7 +408,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	
 	#fstatistic step I
 			su<-summary(mm1)
-			fstatistic<-su$fstatistic
+			fstatistic <- lmres_f_statistic(su)
 			
 			#step I: R, R square and adjusted R square
 			R<-sqrt(su$r.squared)
@@ -625,7 +421,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 			
 	#fstatistic step II
 			su<-summary(mm2)
-			fstatistic<-su$fstatistic
+			fstatistic <- lmres_f_statistic(su)
 			
 			#step II: R, R square and adjusted R square
 			R<-sqrt(su$r.squared)
@@ -638,7 +434,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	
 	#fstatistic step III
 			su<-summary(mm)
-			fstatistic<-su$fstatistic
+			fstatistic <- lmres_f_statistic(su)
 			
 
 
@@ -666,7 +462,8 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 		}
 
 
- 		class(res) <- "summary.lmres"
+		if (!has_intercept) res$uncentered_r_squared <- TRUE
+		class(res) <- "summary.lmres"
 		res
 		}
 
@@ -674,6 +471,9 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
  ## print lsummary.mres  ################### 
 
 	print.summary.lmres <- function(x, ...){
+        if (isTRUE(x$uncentered_r_squared)) {
+            cat("Model without intercept: R-squared is relative to zero.\n\n")
+        }
 		
 	 # default print summary 	
 		if(x$type=="default"){
@@ -695,11 +495,13 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 			cat("\n")
 
 			cat("Coefficients\n")
-			printCoefmat( x$coefficients, P.values=TRUE, has.Pvalue=TRUE,na.print="")
+			if (nrow(x$coefficients)) printCoefmat(x$coefficients, P.values=TRUE, has.Pvalue=TRUE,na.print="")
 			cat("\n")
 
-			cat("Collinearity\n")
-			printCoefmat(x$collinearity,na.print="")
+			if (!is.null(x$collinearity)) {
+                cat("Collinearity\n")
+                printCoefmat(x$collinearity, na.print="")
+            }
 			cat("\n")
 			}
 
@@ -769,7 +571,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	# coefficients
 			cat("**Coefficients**\n")
 			cat("\n")
-			printCoefmat( x$coefficients, P.values=TRUE, has.Pvalue=TRUE,na.print="")
+			if (nrow(x$coefficients)) printCoefmat(x$coefficients, P.values=TRUE, has.Pvalue=TRUE,na.print="")
 			cat("\n")
 	
 		}

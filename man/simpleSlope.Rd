@@ -31,7 +31,7 @@ The default \code{"none"} requests a two-way interaction analysis.
 a character vector of coded variables
 }
   \item{\dots}{
-%%     ~~Describe \code{\dots} here~~
+Reserved for additional arguments to methods.
 }
 }
 \details{
@@ -46,6 +46,15 @@ variables within an interaction does not affect matching. Missing variables
 or required interactions produce an error identifying the requested name or
 term. The existing \code{.XX.} separator is read literally; variable names
 containing this reserved separator are not supported.
+
+Both two-way and three-way analyses support models fitted without an
+intercept. Predicted points use the intercept specified by the model and
+set the other, unprobed predictor columns to zero on the fitted scale.
+For residual-centered interactions, slopes, predicted points and their
+tests use the equivalent model in the original interaction columns, on the
+mean-centered scale if requested. Tests use the fitted model's residual
+degrees of freedom. If linear dependencies prevent estimation of the
+requested conditional regression surface, probing reports an error.
 
 For slope difference tests with one moderator held at its low value (cases c
 and d in Dawson and Richter, 2006), the covariance terms follow the general

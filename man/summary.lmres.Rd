@@ -20,7 +20,7 @@ return simple and nested summaries
 "default" generate a lm output, "nested" generate a hierarchical regression output
 }
  \item{\dots}{
-%%     ~~Describe \code{\dots} here~~
+Reserved for additional arguments to methods.
 }
 }
 
@@ -31,6 +31,13 @@ P-values are computed at full precision and formatted when printed.
 Coefficient p-values, and overall-model p-values in nested summaries, are
 retained at full precision in the returned summary. Overall-model p-values
 are computed from unrounded F statistics.
+
+For a model without an intercept, \code{R_squared} uses zero as the
+reference for the response, as in \code{summary.lm()}. The nested summary
+uses this definition at every stage, including for changes in R-squared.
+The conventional VIF and tolerance table is omitted for these models
+(\code{collinearity} is \code{NULL}). It is also omitted when there
+are fewer than two estimable predictors or the design is rank deficient.
 
 }
 

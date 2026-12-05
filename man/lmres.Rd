@@ -44,8 +44,28 @@ Reserved for additional arguments; currently unused by the default method.
 }
 }
 \details{
-Moderated regression  without residual centering : For any interaction term,  the product is computed  and  entered in the final model. In order to perform a mean centered moderated regression, predictors must be centered
-Moderated regression with residual centering: For any interaction term with order n, a regression with low order terms (n-1) is computed, and Interaction residuals are entered in the final model.
+An intercept is included by default. Write \code{y ~ 0 + x * z} or
+\code{y ~ x * z - 1} to omit it from every stage of the hierarchy.
+Mean centering is optional. When fitting through the origin, subtracting
+predictor means moves the origin and can change fitted values.
+
+With residual centering, each interaction column is regressed on its
+available lower-order components using the same intercept convention as
+the requested model. Its residuals replace the original interaction column.
+For example, the residuals for \code{x:z} in \code{y ~ 0 + x * z} come
+from \code{lm(I(x * z) ~ 0 + x + z)}. These residuals are orthogonal
+to the included components, but need not have mean zero. Each stage spans
+the same model as its counterpart using the original interaction columns.
+
+For each fitted predictor column, the standardized coefficient is
+\eqn{b_j\,s_j/s_y}{b[j] * sd(column[j]) / sd(y)}. Here \eqn{s_j} is
+the sample standard deviation of that stage's column, including when it
+contains residuals. The reported intercept, when present, has no standardized
+coefficient.
+
+Refit analyses saved with earlier package versions if the formula omitted
+the intercept, as the fitted models could have lost a predictor and acquired
+an intercept. Formulas containing \code{offset()} are unsupported.
 
 When \code{subset} is supplied, the result is equivalent to passing the
 selected rows of \code{data} to \code{lmres()}. Means are computed within
@@ -111,6 +131,11 @@ Alberto Mirisola and Luciano Seta
 model_subset <- lmres(mpg ~ wt * hp, data = mtcars, subset = am == 1,
                       centered = c("wt", "hp"))
 nobs(model_subset$Stepfin)
+
+## Fit a two-way interaction through the origin
+through_origin <- lmres(mpg ~ 0 + wt * hp + qsec, data = mtcars,
+                        residual_centering = TRUE)
+summary(through_origin, type = "nested")
 }
 % Add one or more standard keywords, see file 'KEYWORDS' in the
 % R documentation directory.

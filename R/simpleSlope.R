@@ -1,16 +1,84 @@
-# object=mod5
-## moderated regression with mean centering
-#library(car)
-#data(Ginzberg)
+slope_product_model <- function(object) {
+	if (!is.null(object[["raw.fit"]])) return(object[["raw.fit"]])
+	fit <- object$Stepfin
+	if (identical(object[["residual_centering"]], FALSE)) return(fit)
+
+	# Earlier versions stored only the fitted columns and the original call.
+	# Rebuild products from the saved model frame; evaluating that call could
+	# select different observations if the user's data have since changed.
+	request <- object$call[["residual_centering"]]
+	if (is.null(request) || identical(request, FALSE)) return(fit)
+	frame <- fit$model
+	ids <- names(frame)[-1L]
+	interactions <- ids[grepl(".XX.", ids, fixed = TRUE)]
+	changed <- FALSE
+	for (name in interactions) {
+		parts <- strsplit(name, ".XX.", fixed = TRUE)[[1L]]
+		if (!all(parts %in% ids)) {
+			stop("Cannot recover the interaction products from this saved model. ",
+			     "Refit it with lmres() before using simpleSlope().", call. = FALSE)
+		}
+		product <- Reduce(`*`, frame[parts])
+		if (!identical(as.numeric(frame[[name]]), as.numeric(product))) changed <- TRUE
+		frame[[name]] <- product
+	}
+	if (!changed) return(fit)
+	lm(stats::formula(fit), data = frame)
+}
+
+# Every probed term contributes to the conditional slopes or the plotted
+# surface. Its coordinate vector is estimable if it is orthogonal to the
+# null space of the fitted design. Unrelated duplicate controls can remain.
+check_probe_estimability <- function(fit, positions, labels) {
+	rank <- fit$rank
+	size <- length(coef(fit))
+	if (rank == size) return(invisible(NULL))
+	estimable <- rep(FALSE, length(positions))
+	if (rank > 0L) {
+		# The leading R rows span the row space in pivot order. Scale columns
+		# so that the tolerance does not depend on a predictor's units.
+		r <- qr.R(fit$qr)[seq_len(rank), , drop = FALSE]
+		scales <- sqrt(colSums(r^2))
+		scales[scales == 0] <- 1
+		r <- sweep(r, 2L, scales, "/")
+		null <- qr.Q(qr(t(r), LAPACK = TRUE), complete = TRUE)[,
+			seq.int(rank + 1L, size), drop = FALSE]
+		loadings <- null[match(positions, fit$qr$pivot), , drop = FALSE]
+		estimable <- sqrt(rowSums(loadings^2)) <= fit$qr$tol
+	}
+	if (any(!estimable)) {
+		stop("The requested slopes or plotted points are not estimable: ",
+		     paste(labels[positions[!estimable]], collapse = ", "),
+		     " are involved in a linear dependency.", call. = FALSE)
+	}
+}
 
 simple.slope <- function(object, pred, mod1, mod2 = "none", 
 	coded = "none") {
-	regr <- object$Stepfin
+	# Probes are contrasts on ordinary products, including when Stepfin is
+	# expressed using residualized interactions.
+	regr <- slope_product_model(object)
+	beta <- coef(regr)
 	macov <- vcov(regr)
-	nam <- dimnames(macov)[[1]]
-	
+	design <- model.matrix(regr)
+	has_intercept <- attr(stats::terms(regr), "intercept") == 1L
+	intercept <- if (has_intercept) unname(beta["(Intercept)"]) else 0
+	df_t <- stats::df.residual(regr)
+	# Stepfin's model frame retains the expanded column names before R quotes
+	# them as formula terms. The saved ordinary fit uses R's ':' separator.
+	if (!is.null(object[["raw.fit"]])) {
+		nam <- gsub(":", ".XX.", names(beta), fixed = TRUE)
+	} else {
+		nam <- c(if (has_intercept) "(Intercept)", names(regr$model)[-1L])
+	}
 	jj <- strsplit(nam, ".XX.", fixed = TRUE)
-	term_order <- lengths(jj)
+	# model.matrix() labels a non-syntactic numeric variable with backticks.
+	unquote_name <- function(name) {
+		if (startsWith(name, "`") && endsWith(name, "`")) {
+			as.character(str2lang(name))
+		} else name
+	}
+	jj <- lapply(jj, function(parts) vapply(parts, unquote_name, "", USE.NAMES = FALSE))
 	check_name <- function(value, argument) {
 		if (length(value) != 1L || is.na(value) || !nzchar(value)) {
 			stop("'", argument, "' must be a single non-empty variable name.", call. = FALSE)
@@ -25,7 +93,7 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		stop("The predictor and moderators must refer to distinct variables.", call. = FALSE)
 	}
 	find_variable <- function(value, argument) {
-		position <- which(term_order == 1L & nam == value & nam != "(Intercept)")
+		position <- which(vapply(jj, identical, logical(1), value) & nam != "(Intercept)")
 		if (length(position) != 1L) {
 			stop("Variable specified in '", argument,
 				"' not found as a unique main effect in the model: ",
@@ -46,57 +114,43 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 	}
 	pos_pred <- find_variable(pred, "pred")
 	pos_mod <- find_variable(mod1, "mod1")
-	if (!ord) pos_mod1 <- find_variable(mod2, "mod2")
-	
-	if (ord == TRUE) {
+	required <- c(pos_pred, pos_mod)
+	if (ord) {
 		posint2 <- find_interaction(c(pred, mod1))
+		required <- c(required, posint2)
+	} else {
+		pos_mod1 <- find_variable(mod2, "mod2")
+		pos_pred_mod1 <- find_interaction(c(pred, mod1))
+		pos_pred_mod2 <- find_interaction(c(pred, mod2))
+		pos_mod1_mod2 <- find_interaction(c(mod1, mod2))
+		pos_pred_mod1_mod2 <- find_interaction(c(pred, mod1, mod2))
+		required <- c(required, pos_mod1, pos_pred_mod1, pos_pred_mod2,
+		              pos_mod1_mod2, pos_pred_mod1_mod2)
+	}
+	if (has_intercept) required <- c(match("(Intercept)", nam), required)
+	check_probe_estimability(regr, required, nam)
+	
+	# Read moderator levels from the fitted design. Coefficient positions
+	# match its columns for both intercept conventions.
+	probe_levels <- function(position, variable) {
+		values <- design[, position]
+		if (variable %in% coded) return(range(values))
+		mean(values) + c(-1, 1) * sd(values)
+	}
+	if (ord == TRUE) {
 		
-		nomX <- names(regr$coef)[pos_pred]
-		nomZ <- names(regr$coef)[pos_mod]
-		nomY <- names(regr$model)[1]
-		
-		
-		if (nomX %in% coded) {
-			#sgamare il coding e sostituire i punti
-			tax <- table(regr$model[nomX])
-			tax <- as.numeric(dimnames(tax)[[1]])
-			
-			X_1L <- min(tax)
-			X_1H <- max(tax)
-			
-		}
-		else {
-			#punti del predittore
-			X_sd <- sd(regr$model[[pos_pred]], na.rm = T)
-			X_1L <- mean(regr$model[[pos_pred]], na.rm = T) - 
-				X_sd
-			X_1H <- mean(regr$model[[pos_pred]], na.rm = T) + 
-				X_sd
-		}
-		
-		if (nomZ %in% coded) {
-			#sgamare il coding e sostituire i punti
-			taz <- table(regr$model[nomZ])
-			taz <- as.numeric(dimnames(taz)[[1]])
-			
-			M_1L <- min(taz)
-			M_1H <- max(taz)
-			
-		}
-		else {
-			#punti del moderatore
-			M_sd <- sd(regr$model[[pos_mod]], na.rm = T)
-			M_1L <- mean(regr$model[[pos_mod]], na.rm = T) - 
-				M_sd
-			M_1H <- mean(regr$model[[pos_mod]], na.rm = T) + 
-				M_sd
-		}
-		
-		x <- c(X_1L, X_1H)
-		z <- c(M_1L, M_1H)
+		nomX <- pred
+		nomZ <- mod1
+		nomY <- names(object$Stepfin$model)[1]
 		
 		
-		
+		x <- probe_levels(pos_pred, pred)
+		z <- probe_levels(pos_mod, mod1)
+		X_1L <- x[1L]
+		X_1H <- x[2L]
+		M_1L <- z[1L]
+		M_1H <- z[2L]
+
 		#loop per le matrici
 		n <- 0
 		i <- 0
@@ -109,11 +163,11 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 			for (k in 1:(length(z))) {
 				n <- n + 1
 				# matrice del y in funzione di x e z
-				matr[n] <- (regr$coef[[pos_pred]] + (regr$coef[[posint2]] * 
-				z[k])) * x[i] + (regr$coef[[1]] + (regr$coef[[pos_mod]] * 
+				matr[n] <- (beta[[pos_pred]] + (beta[[posint2]] *
+				z[k])) * x[i] + (intercept + (beta[[pos_mod]] *
 				z[k]))
 				# slope di x in funzione di z
-				slope[k] <- (regr$coef[[pos_pred]] + (regr$coef[[posint2]] * 
+				slope[k] <- (beta[[pos_pred]] + (beta[[posint2]] *
 				z[k]))
 				# errore standard delle slope
 				slope_se[k] <- sqrt(macov[pos_pred, pos_pred] + 
@@ -151,8 +205,6 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		mo <- c(leg1, leg3)
 		pmatr <- matrix(matr, ncol = 2, dimnames = list(mo, pr))
 		t_value <- t_num/slope_se
-		dimm <- dim(regr$model)
-		df_t <- dimm[1] - dimm[2]
 		p_value <- 2 * pt(abs(t_value), df = df_t, lower.tail = FALSE)
 		
 		resu <- cbind(slope, slope_se, t_value, p_value)
@@ -164,10 +216,10 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		
 		# Bauer & Curran: use the same t reference as the simple slope tests.
 		critical_t <- qt(0.975, df = df_t)
-		a <- (critical_t^2) * (macov[posint2, posint2]) - ((regr$coef[[posint2]])^2)
-		b <- (critical_t^2) * (macov[pos_pred, posint2]) - ((regr$coef[[posint2]]) *
-			(regr$coef[[pos_pred]]))
-		co <- (critical_t^2) * (macov[pos_pred, pos_pred]) - ((regr$coef[[pos_pred]])^2)
+		a <- (critical_t^2) * (macov[posint2, posint2]) - ((beta[[posint2]])^2)
+		b <- (critical_t^2) * (macov[pos_pred, posint2]) - ((beta[[posint2]]) *
+			(beta[[pos_pred]]))
+		co <- (critical_t^2) * (macov[pos_pred, pos_pred]) - ((beta[[pos_pred]])^2)
 		
 		
 		
@@ -176,10 +228,10 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		if (is.finite(del) && del < 0) {
 			# Account for cancellation in the quadratic coefficients as well
 			# as the discriminant. A near-zero negative value is uncertain.
-			scale_a <- critical_t^2 * abs(macov[posint2, posint2]) + regr$coef[[posint2]]^2
+			scale_a <- critical_t^2 * abs(macov[posint2, posint2]) + beta[[posint2]]^2
 			scale_b <- critical_t^2 * abs(macov[pos_pred, posint2]) +
-				abs(regr$coef[[pos_pred]] * regr$coef[[posint2]])
-			scale_c <- critical_t^2 * abs(macov[pos_pred, pos_pred]) + regr$coef[[pos_pred]]^2
+				abs(beta[[pos_pred]] * beta[[posint2]])
+			scale_c <- critical_t^2 * abs(macov[pos_pred, pos_pred]) + beta[[pos_pred]]^2
 			tolerance <- 64 * .Machine$double.eps * (scale_b^2 + scale_a * scale_c)
 			jn_status <- if (is.finite(tolerance) && a > 0 && del < -tolerance) {
 				"no_real_roots"
@@ -207,78 +259,24 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 	
 	if (ord == FALSE) {
 		
-		pos_pred_mod1 <- find_interaction(c(pred, mod1))
-		pos_pred_mod2 <- find_interaction(c(pred, mod2))
-		pos_mod1_mod2 <- find_interaction(c(mod1, mod2))
-		pos_pred_mod1_mod2 <- find_interaction(c(pred, mod1, mod2))
-		
-		nomX <- names(regr$coef)[pos_pred]
-		nomZ <- names(regr$coef)[pos_mod]
-		nomW <- names(regr$coef)[pos_mod1]
-		nomY <- names(regr$model)[1]
+		nomX <- pred
+		nomZ <- mod1
+		nomW <- mod2
+		nomY <- names(object$Stepfin$model)[1]
 		
 		
 		
 		
-		if (nomX %in% coded) {
-			#sgamare il coding e sostituire i punti
-			tax <- table(regr$model[nomX])
-			tax <- as.numeric(dimnames(tax)[[1]])
-			
-			X_1L <- min(tax)
-			X_1H <- max(tax)
-		}
-		else {
-			#punti del predittore
-			X_sd <- sd(regr$model[[pos_pred]], na.rm = T)
-			X_1L <- mean(regr$model[[pos_pred]], na.rm = T) - 
-				X_sd
-			X_1H <- mean(regr$model[[pos_pred]], na.rm = T) + 
-				X_sd
-		}
-		
-		if (nomZ %in% coded) {
-			#sgamare il coding e sostituire i punti
-			taz <- table(regr$model[nomZ])
-			taz <- as.numeric(dimnames(taz)[[1]])
-			M1_1L <- min(taz)
-			M1_1H <- max(taz)
-		}
-		else {
-			#punti del predittore
-			M1_sd <- sd(regr$model[[pos_mod]], na.rm = T)
-			M1_1L <- mean(regr$model[[pos_mod]], na.rm = T) - 
-				M1_sd
-			M1_1H <- mean(regr$model[[pos_mod]], na.rm = T) + 
-				M1_sd
-		}
-		
-		if (nomW %in% coded) {
-			#sgamare il coding e sostituire i punti
-			taw <- table(regr$model[nomW])
-			taw <- as.numeric(dimnames(taw)[[1]])
-			M2_1L <- min(taw)
-			M2_1H <- max(taw)
-		}
-		else {
-			#punti del predittore
-			M2_sd <- sd(regr$model[[pos_mod1]], na.rm = T)
-			M2_1L <- mean(regr$model[[pos_mod1]], na.rm = T) - 
-				M2_sd
-			M2_1H <- mean(regr$model[[pos_mod1]], na.rm = T) + 
-				M2_sd
-		}
-		
-		
-		
-		
-		#matrice dei punti
-		x <- c(X_1L, X_1H)
-		z <- c(M1_1L, M1_1H)
-		w <- c(M2_1L, M2_1H)
-		
-		
-		
+		x <- probe_levels(pos_pred, pred)
+		z <- probe_levels(pos_mod, mod1)
+		w <- probe_levels(pos_mod1, mod2)
+		X_1L <- x[1L]
+		X_1H <- x[2L]
+		M1_1L <- z[1L]
+		M1_1H <- z[2L]
+		M2_1L <- w[1L]
+		M2_1H <- w[2L]
+
 		#loop per le matrici
 		n <- 0
 		i <- 0
@@ -294,15 +292,15 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 				for (f in 1:(length(w))) {
 				n <- n + 1
 				# matrice del y in funzione di x e z
-				matr[n] <- (regr$coef[[pos_pred]] + (regr$coef[[pos_pred_mod1]] * 
-					z[k]) + (regr$coef[[pos_pred_mod2]] * w[f]) + 
-					(regr$coef[[pos_pred_mod1_mod2]] * w[f] * 
-					z[k])) * x[i] + regr$coef[[1]] + (regr$coef[[pos_mod]] * 
-					z[k]) + (regr$coef[[pos_mod1]] * w[f]) + 
-					(regr$coef[[pos_mod1_mod2]] * z[k] * w[f])
-				slope[n] <- (regr$coef[[pos_pred]] + (regr$coef[[pos_pred_mod1]] * 
-					z[k]) + (regr$coef[[pos_pred_mod2]] * w[f]) + 
-					(regr$coef[[pos_pred_mod1_mod2]] * w[f] * 
+				matr[n] <- (beta[[pos_pred]] + (beta[[pos_pred_mod1]] *
+					z[k]) + (beta[[pos_pred_mod2]] * w[f]) +
+					(beta[[pos_pred_mod1_mod2]] * w[f] *
+					z[k])) * x[i] + intercept + (beta[[pos_mod]] *
+					z[k]) + (beta[[pos_mod1]] * w[f]) +
+					(beta[[pos_mod1_mod2]] * z[k] * w[f])
+				slope[n] <- (beta[[pos_pred]] + (beta[[pos_pred_mod1]] *
+					z[k]) + (beta[[pos_pred_mod2]] * w[f]) +
+					(beta[[pos_pred_mod1_mod2]] * w[f] *
 					z[k]))
 				slope_se[n] <- sqrt(macov[pos_pred, pos_pred] + 
 					macov[pos_pred_mod1, pos_pred_mod1] * (z[k]^2) + 
@@ -322,9 +320,9 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		
 		
 		#punti simple slope differences
-		b4 <- regr$coef[[pos_pred_mod1]]
-		b5 <- regr$coef[[pos_pred_mod2]]
-		b7 <- regr$coef[[pos_pred_mod1_mod2]]
+		b4 <- beta[[pos_pred_mod1]]
+		b5 <- beta[[pos_pred_mod2]]
+		b7 <- beta[[pos_pred_mod1_mod2]]
 		s44 <- macov[pos_pred_mod1, pos_pred_mod1]
 		s55 <- macov[pos_pred_mod2, pos_pred_mod2]
 		s77 <- macov[pos_pred_mod1_mod2, pos_pred_mod1_mod2]
@@ -402,8 +400,6 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		
 		
 		t_value <- pslope/pslope_se
-		dimm <- dim(regr$model)
-		df_t <- dimm[1] - dimm[2]
 		p_value <- 2 * pt(abs(t_value), df = df_t, lower.tail = FALSE)
 		
 		resu <- cbind(pslope, pslope_se, t_value, p_value)

@@ -36,6 +36,8 @@ independently of \code{namey}. The default uses automatic limits.
 Each simple slope is represented by one line segment and a point at each
 endpoint: two slopes for a two-way interaction and four slopes for a three-way
 interaction.
+The endpoints are the predictions returned by \code{simpleSlope()},
+including for models fitted without an intercept or with residual centering.
 }
 \value{
 PlotSlope returns an object of class "ggplot". 

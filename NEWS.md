@@ -1,7 +1,19 @@
-# pequod (development version)
+# pequod 0.0.5.9000
 
 ## Bug fixes
 
+- Respect `0 +` and `- 1` in `lmres()` throughout the hierarchy. Earlier
+  versions could discard the first predictor and add an intercept, so refit
+  saved analyses that requested a model without one. Standardized coefficients
+  now include every fitted predictor. Summaries identify uncentered R-squared
+  and omit the conventional VIF table for models without an intercept.
+- Use the model's intercept convention for residual centering. For two-way
+  and three-way interactions, `simpleSlope()` now uses the equivalent model
+  in the original interaction columns for conditional effects and their
+  uncertainty. This also corrects the predictions drawn by `PlotSlope()`
+  for residual-centered fits with an intercept.
+- Report an error for a formula containing `offset()`. Previously the
+  hierarchical fits could silently drop that term.
 - Fix the help examples for `summary.lmres()` so both the default and nested
   summaries run with `example("summary.lmres", package = "pequod")`.
 - Honor `subset` in `lmres()` instead of silently ignoring it. Select rows
