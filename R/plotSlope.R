@@ -18,8 +18,8 @@ PlotSlope <- function(object, namemod = "default",
 		r1 <- nam[1]
 		r2 <- nam[2]
 		
-		xini <- rep(X_1L, 4)
-		xend <- rep(X_1H, 4)
+		xini <- rep(X_1L, 2)
+		xend <- rep(X_1H, 2)
 		fact <- c(5, 6)
 		mat <- cbind(fact, xini, pmatr[, 1], xend, pmatr[, 2])
 		mat <- as.data.frame(mat)

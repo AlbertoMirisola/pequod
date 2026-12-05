@@ -2,6 +2,9 @@
 
 ## Bug fixes
 
+- Draw each simple slope once in two-way `PlotSlope()` plots. Previously,
+  duplicated plot data caused each segment and endpoint to be drawn twice.
+  Statistical estimates and three-way plots are unchanged.
 - Apply `limitx` and `limity` in `PlotSlope()` independently of `namex` and
   `namey`, for both two-way and three-way interactions. Explicit limits now
   also work with the default axis labels; automatic limits remain the default.

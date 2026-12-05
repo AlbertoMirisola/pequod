@@ -33,7 +33,9 @@ independently of \code{namey}. The default uses automatic limits.
 }
 }
 \details{
-	Plot for Simple slope analysis.
+Each simple slope is represented by one line segment and a point at each
+endpoint: two slopes for a two-way interaction and four slopes for a three-way
+interaction.
 }
 \value{
 PlotSlope returns an object of class "ggplot". 
