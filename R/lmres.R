@@ -59,7 +59,7 @@ stage_betas <- function(fit) {
     # The historical beta vector leaves the intercept's NA entry unnamed.
     names(beta)[!predictor] <- ""
     if (any(predictor)) {
-        weights <- stats::weights(fit)
+        weights <- fit[["weights"]]
         sx <- vapply(seq_len(ncol(design))[predictor],
                      function(i) lmres_sd(design[, i], weights), numeric(1L))
         beta[predictor] <- b[predictor] * sx / lmres_sd(fit$model[[1L]], weights)
@@ -70,14 +70,17 @@ stage_betas <- function(fit) {
 # lm evaluates its weights expression in the data/formula environment. Pass
 # the already selected vector literally so columns with the same name as a
 # local variable cannot shadow it, and '.' includes only user predictors.
-lmres_lm <- function(formula, data, weights) {
-    fit_call <- quote(stats::lm(formula, data = data, na.action = stats::na.omit))
+lmres_lm <- function(formula, data, weights, na.action) {
+    fit_call <- quote(stats::lm(formula, data = data))
     fit_call$weights <- weights
+    # Leave an omitted policy to model.frame(), including its session default.
+    # An explicit NULL is a distinct, valid request in lm().
+    if (!missing(na.action)) fit_call$na.action <- quote(na.action)
     eval(fit_call)
 }
 
 preditt <- function(formula, data, residual_centering = FALSE, centered = "none",
-                    weights = NULL, fit_call) {
+                    weights = NULL, fit_call, na.action) {
     input <- data
     centers <- numeric()
     if (!"none" %in% centered) {
@@ -94,8 +97,10 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
     }
 
     # Use one complete-case sample and preserve lm's coding of factor levels.
-    original <- lmres_lm(formula, data, weights)
-    fit_weights <- stats::weights(original)
+    original <- lmres_lm(formula, data, weights, na.action)
+    # weights() restores excluded rows. The design and auxiliary regressions
+    # use only the rows actually fitted, including any with a zero weight.
+    fit_weights <- original[["weights"]]
     if (!is.null(fit_weights) && !any(fit_weights > 0)) {
         stop("At least one complete observation must have positive 'weights'.",
              call. = FALSE)
@@ -115,9 +120,7 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
         stop("The native model matrix must have unique column names.", call. = FALSE)
     }
     # Keep the original data units for extending the fit to new observations.
-    kept <- if (length(original$na.action)) {
-        seq_len(nrow(input))[-as.integer(original$na.action)]
-    } else seq_len(nrow(input))
+    kept <- match(rownames(original$model), rownames(input))
     fits <- vector("list", order)
     hierarchy <- list(regr.order = order, residual_centering = residual_centering)
     for (degree in seq_len(order)) {
@@ -167,10 +170,12 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
     fit
 }
 
-	lmres<- function(formula,data,residual_centering,centered,subset=NULL,weights=NULL, ...) UseMethod("lmres")
+lmres <- function(formula, data, residual_centering, centered, subset = NULL,
+                  weights = NULL, na.action, ...) UseMethod("lmres")
 	
  ## lmres default ################### 
-	lmres.default <- function(formula, data,residual_centering=FALSE,centered="none",subset=NULL,weights=NULL, ...){
+lmres.default <- function(formula, data, residual_centering = FALSE, centered = "none",
+                          subset = NULL, weights = NULL, na.action, ...) {
 		fit_call <- match.call(expand.dots = FALSE)
 		extra <- fit_call[["..."]]
 		if (length(extra)) {
@@ -216,7 +221,8 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
 		centered<-as.character(centered)
 		residual_centering<-as.logical(residual_centering)
         fit_call[[1L]] <- quote(pequod::lmres)
-        preditt(formula, data, residual_centering, centered, weights = w, fit_call = fit_call)
+        preditt(formula, data, residual_centering, centered, weights = w,
+                fit_call = fit_call, na.action = na.action)
 		}
 	
  ## print lmres  ################### 	
@@ -287,7 +293,7 @@ summary.lmres <- function(object, type="default",...){
 			TAB <- lmres_coefficient_table(mm, object$beta.Stepfin)
 
 	#residuals
-			w <- stats::weights(mm)
+			w <- mm[["weights"]]
 			r <- mm$residuals
 			resi <- summary(if (is.null(w)) r else r[w > 0])
 			if (!is.null(w)) resi["Mean"] <- lmres_mean(r, w)

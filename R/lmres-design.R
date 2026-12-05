@@ -40,6 +40,7 @@ lower_order_fit <- function(original, degree, weights) {
     # Subset them by position rather than evaluating training transforms twice.
     if (!is.null(weights)) positions <- c(positions, ncol(original$model))
     frame <- original$model[positions]
+    attr(frame, "na.action") <- original$na.action
     attr(terms, "dataClasses") <- attr(full, "dataClasses")[positions]
     attr(frame, "terms") <- terms
     contrasts <- original$contrasts[intersect(names(original$contrasts), names(frame))]

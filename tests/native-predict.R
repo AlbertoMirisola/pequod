@@ -116,3 +116,32 @@ for (f in list(y ~ 0, y ~ 1)) {
               nrow(predict(m, obs, type = "terms")) == nrow(obs))
     near(pred$residual.scale, sigma(m))
 }
+
+# Weighted prediction intervals must be calculated using the fitted rows'
+# weights before the omitted rows are inserted into the returned result.
+excluded <- d
+excluded$z[c(2, 5)] <- NA
+m <- lmres(y ~ x * z, excluded, weights = q, na.action = na.exclude,
+           centered = "x", residual_centering = TRUE)
+standard <- transform(excluded, x = x - weighted.mean(x, q))
+ref <- lm(y ~ x * z, standard, weights = q, na.action = na.omit)
+compare_intervals <- function(actual_args, ref_args) {
+    args <- list(interval = "prediction", se.fit = TRUE)
+    actual <- suppressWarnings(do.call(predict, c(list(object = m), args, actual_args)))
+    reference <- suppressWarnings(do.call(predict, c(list(object = ref), args, ref_args)))
+    for (component in c("fit", "se.fit")) {
+        expected <- napredict(m$na.action, reference[[component]])
+        stopifnot(isTRUE(all.equal(actual[[component]], expected, tolerance = 1e-8)))
+    }
+}
+compare_intervals(list(), list())
+compare_intervals(list(weights = weights(m)), list(weights = weights(ref)))
+v <- seq_len(nrow(excluded)) / 10
+compare_intervals(list(pred.var = v), list(pred.var = v[-m$na.action]))
+
+# A skipped positional pred.var must still use predict.lm's default when
+# the following prediction weights are supplied.
+positional <- suppressWarnings(predict(m, , TRUE, NULL, Inf, "prediction", .95,
+                                       "response", NULL, na.pass, , weights(m)))
+named <- suppressWarnings(predict(m, se.fit = TRUE, interval = "prediction", weights = weights(m)))
+stopifnot(isTRUE(all.equal(positional, named)))

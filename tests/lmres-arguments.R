@@ -21,11 +21,11 @@ extra_value <- function() {
     forced <<- TRUE
     1
 }
-expect_error_naming(forward(contrasts = extra_value(), na.action = extra_value()),
-                    c("contrasts", "na.action"))
-expect_error_naming(lmres(f, mtcars, FALSE, "none", NULL, NULL, extra_value()),
+expect_error_naming(forward(contrasts = extra_value(), offset = extra_value()),
+                    c("contrasts", "offset"))
+expect_error_naming(lmres(f, mtcars, FALSE, "none", NULL, NULL, na.omit, extra_value()),
                     "unnamed #1")
-expect_error_naming(lmres(f, mtcars, FALSE, "none", NULL, NULL,
+expect_error_naming(lmres(f, mtcars, FALSE, "none", NULL, NULL, na.omit,
                           offset = extra_value(), extra_value()), c("offset", "unnamed #2"))
 stopifnot(!forced)
 

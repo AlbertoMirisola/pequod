@@ -20,6 +20,11 @@
 
 ## Bug fixes
 
+- `lmres()` now honors `na.action` and uses the same default as `lm()`
+  when it is omitted. Earlier versions always omitted incomplete cases.
+  All stages use the rows retained for the full model. With `na.exclude`,
+  residuals, fitted values and training predictions have one entry per
+  selected observation, including placeholders for excluded cases.
 - The default `lmres()` method reports unsupported arguments before fitting.
   Earlier versions silently ignored extra arguments such as `offset =` or
   the misspelling `centred =`. Review affected calls and refit the model

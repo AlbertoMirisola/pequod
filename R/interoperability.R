@@ -19,7 +19,7 @@ recover_data.lmres <- function(object, data = NULL, ...) {
     if (is.null(recipe)) stop("Please refit this saved model with lmres().", call. = FALSE)
     if (is.null(data)) data <- recipe$predictor_data
     emmeans::recover_data(object$call, stats::delete.response(stats::terms(object)),
-                          na.action = NULL, data = data, pwts = stats::weights(object), ...)
+                          na.action = NULL, data = data, pwts = object[["weights"]], ...)
 }
 
 emm_basis.lmres <- function(object, trms, xlev, grid, ...) {

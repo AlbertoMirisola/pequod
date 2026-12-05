@@ -9,9 +9,9 @@ Fit moderated linear regression with both residual centering and mean centering 
 }
 \usage{
 lmres(formula, data, residual_centering, centered, subset = NULL,
-    weights = NULL, ...)
+    weights = NULL, na.action, ...)
 \method{lmres}{default}(formula, data, residual_centering=FALSE,
-    centered = "none", subset = NULL, weights = NULL, ...)
+    centered = "none", subset = NULL, weights = NULL, na.action, ...)
 
 }
 %- maybe also 'usage' for other objects documented here.
@@ -48,6 +48,18 @@ and then in the formula environment, before applying \code{subset}.
 finite and nonnegative in the selected sample, with at least one
 positive weight among complete cases.
 }
+  \item{na.action}{
+How to handle missing values in the model variables or weights after
+subsetting. Accepts the same policy as \code{\link[stats]{lm}}, for example
+\code{na.omit}, \code{na.exclude}, or \code{na.fail}. When omitted, the
+model frame uses R's usual default (normally \code{getOption("na.action")}).
+With \code{na.omit}, extractors return results for the retained rows.
+With \code{na.exclude}, \code{residuals(fit)}, \code{fitted(fit)}, and
+\code{predict(fit)} restore \code{NA} at excluded positions within the
+subset. With \code{na.fail}, an incomplete model row raises an error.
+Explicit \code{NULL} or \code{na.pass} passes missing values through to
+the fit, which requires usable values for estimation.
+}
   \item{\dots}{
 Additional arguments for other methods. The default method raises an error
 for every argument passed through \code{...}, including \code{offset =}.
@@ -79,14 +91,20 @@ the intercept, as the fitted models could have lost a predictor and acquired
 an intercept. Formulas containing \code{offset()} are unsupported.
 
 When \code{subset} is supplied, the result is equivalent to passing the
-selected rows of \code{data} to \code{lmres()}. Means are computed within
-those rows, and all intermediate and final regressions use the selected
-data. Existing missing-value handling is applied after selection: means
-ignore missing values and model fitting omits incomplete cases.
+selected rows of \code{data} to \code{lmres()}. Each mean uses the available
+values of its variable within those rows. The full model's \code{na.action}
+then determines the sample shared by all stages and residual-centering
+regressions. Predictions on \code{newdata} use the row order and missing
+values of those new observations.
+
+With \code{na.exclude}, prediction intervals for the training observations
+are calculated on the fitted rows, then aligned with the selected sample.
+Numeric prediction weights or variances supplied to \code{predict()} may
+follow either the order of the fitted rows or the full subset.
 
 When \code{weights} is supplied, all stages minimize the weighted sum of
 squared residuals as in \code{stats::lm()}. The same weights are used
-when residualizing interaction columns. A missing weight excludes the row.
+when residualizing interaction columns. Missing weights follow \code{na.action}.
 A zero weight contributes neither to estimation nor to descriptive moments.
 For mean centering, each requested column uses its own nonmissing values
 in the selected sample, before incomplete model rows are omitted. Beta
@@ -159,6 +177,13 @@ predict(fit, newdata = data.frame(wt = 3, hp = 120), interval = "confidence")
 model_subset <- lmres(mpg ~ wt * hp, data = mtcars, subset = am == 1,
                       centered = c("wt", "hp"))
 nobs(model_subset)
+
+## Keep residuals aligned with the selected cars
+cars <- mtcars
+cars$hp[3] <- NA
+fit_na <- lmres(mpg ~ wt * hp, data = cars, subset = cyl == 4,
+                na.action = na.exclude)
+cbind(hp = cars$hp[cars$cyl == 4], residual = residuals(fit_na))
 
 ## Fit a two-way interaction through the origin
 through_origin <- lmres(mpg ~ 0 + wt * hp + qsec, data = mtcars,

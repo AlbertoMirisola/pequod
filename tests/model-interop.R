@@ -31,3 +31,18 @@ for (center in list("none", c("wt", "hp"))) {
         }
     }
 }
+
+# The recovered predictors are the rows used to fit each stage. Their weights
+# must match even when the public weights() accessor restores excluded rows.
+if (requireNamespace("emmeans", quietly = TRUE)) {
+    d$mpg[2L] <- NA
+    d$w[4L] <- NA
+    fit <- lmres(mpg ~ wt * hp, d, weights = w, centered = "wt",
+                 residual_centering = TRUE, na.action = na.exclude)
+    used <- complete.cases(d[c("mpg", "wt", "hp", "w")])
+    for (stage in list(fit, fit$StepI, fit$Stepfin)) {
+        recovered <- emmeans::recover_data(stage)
+        stopifnot(identical(rownames(recovered), rownames(d)[used]),
+                  identical(recovered[["(weights)"]], d$w[used]))
+    }
+}

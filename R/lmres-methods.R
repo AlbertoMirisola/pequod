@@ -42,6 +42,38 @@ model.matrix.lmres <- function(object, data, ..., na.action = stats::na.pass) {
 
 model.matrix.lmres_stage <- model.matrix.lmres
 
+# Compute on fitted rows before padding. In particular, predict.lm uses
+# weights.default() for in-sample prediction intervals, which would otherwise
+# expand weights before combining them with the variances of the fitted rows.
+lmres_predict_training <- function(object, ...) {
+    action <- object$na.action
+    if (!inherits(action, "exclude")) return(stats::predict.lm(object, , ...))
+    object$na.action <- NULL
+    fitted_rows <- function(value) {
+        if (is.numeric(value) && is.null(dim(value)) &&
+            length(value) == NROW(object$residuals) + length(action)) {
+            return(value[-as.integer(action)])
+        }
+        value
+    }
+    # Explicit variance/weight vectors may have been taken from the padded
+    # output. Match the lm arguments first to preserve positional calls and
+    # keep the vectors lazy when no prediction interval was requested.
+    args <- as.list(substitute(list(...)))[-1L]
+    supplied <- !vapply(args, identical, logical(1), y = quote(expr = ))
+    args[supplied] <- lapply(which(supplied), function(i) as.name(paste0("..", i)))
+    pred_call <- match.call(stats::predict.lm,
+                            as.call(c(as.list(quote(stats::predict.lm(object, ))), args)))
+    for (name in intersect(c("weights", "pred.var"), names(pred_call))) {
+        pred_call[[name]] <- as.call(list(fitted_rows, pred_call[[name]]))
+    }
+    result <- eval(pred_call)
+    if (!is.list(result)) return(stats::napredict(action, result))
+    columns <- intersect(c("fit", "se.fit", "lwr", "upr"), names(result))
+    result[columns] <- lapply(result[columns], stats::napredict, omit = action)
+    result
+}
+
 # Give predict.lm one numeric block per original formula term. Its own
 # model.matrix then reproduces our new-row design, including multi-column
 # factor terms. Keeping the original QR, fitted design and term assignment
@@ -51,7 +83,7 @@ predict.lmres <- function(object, newdata, ..., na.action = stats::na.pass) {
         if (missing(newdata) || is.null(newdata)) return(stats::predict(object$Stepfin, ...))
         stop("Refit this saved model with lmres() before predicting new data.", call. = FALSE)
     }
-    if (missing(newdata) || is.null(newdata)) return(stats::predict.lm(object, ...))
+    if (missing(newdata) || is.null(newdata)) return(lmres_predict_training(object, ...))
 
     data <- as.data.frame(newdata)
     X <- lmres_new_design(object, data, na.action)
