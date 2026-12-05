@@ -18,13 +18,14 @@ simpleSlope(object, pred, mod1, mod2, coded, ...)
 an object of class "lmres": a moderated regression function. 
 }
   \item{pred}{
-name of the predictor variable
+the exact name of the predictor variable, supplied as a single string.
 }
 \item{mod1}{
-name of the first moderator variable
+the exact name of the first moderator variable, supplied as a single string.
 }
  \item{mod2}{
-name of the second moderator variable.  Default "none" is used in order to analyzing two way interaction,
+the exact name of the second moderator variable, supplied as a single string.
+The default \code{"none"} requests a two-way interaction analysis.
 }
  \item{coded}{
 a character vector of coded variables
@@ -36,6 +37,15 @@ a character vector of coded variables
 \details{
 	Simple slope analysis for moderated regression. If two way interaction is analyzed, the function computes simple slope analysis and region of significance( Bauer & Curran, 2005). 
 	If three way interaction is analyzed, the function compute simple slope analysis and difference slope test (Dawson and Richter, 2006).
+
+The predictor and moderators must refer to distinct main effects in the fitted
+model. Names are matched exactly and case-sensitively, without partial matching
+or regular expressions. The required two-way interaction, or all three two-way
+interactions and the three-way interaction, must be present. The order of the
+variables within an interaction does not affect matching. Missing variables
+or required interactions produce an error identifying the requested name or
+term. The existing \code{.XX.} separator is read literally; variable names
+containing this reserved separator are not supported.
 
 For slope difference tests with one moderator held at its low value (cases c
 and d in Dawson and Richter, 2006), the covariance terms follow the general

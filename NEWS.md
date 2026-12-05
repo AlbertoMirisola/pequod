@@ -2,6 +2,12 @@
 
 ## Bug fixes
 
+- Match `pred`, `mod1`, and `mod2` in `simpleSlope()` by exact main-effect
+  names, and identify interactions by their exact components regardless of
+  order. Similar names such as `x`, `x.extra`, and `xXextra` no longer cause
+  ambiguous matches or silently select a different variable. Read `.XX.`
+  literally and report clear errors for invalid names, repeated roles, or
+  missing required terms. Statistical formulas are unchanged.
 - Preserve p-value precision throughout `simpleSlope()` and its summaries.
   Compute two-sided t-test probabilities directly from the upper tail and
   retain ordinary and Bonferroni p-values without rounding in the summary

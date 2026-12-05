@@ -9,41 +9,47 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 	macov <- vcov(regr)
 	nam <- dimnames(macov)[[1]]
 	
-	jj <- strsplit(nam, ".XX.")
-	
-	
-	ord <- "none" %in% mod2
-	
-	n <- 0
-	k <- 0
-	ljj <- length(jj)
-	for (i in (1:ljj)) {
-		n <- n + 1
-		k[n] <- length(jj[[i]])
+	jj <- strsplit(nam, ".XX.", fixed = TRUE)
+	term_order <- lengths(jj)
+	check_name <- function(value, argument) {
+		if (length(value) != 1L || is.na(value) || !nzchar(value)) {
+			stop("'", argument, "' must be a single non-empty variable name.", call. = FALSE)
+		}
 	}
-	
-	
-	fI <- length(jj[k == 1])
-	#numero elementi ordine 1 + intercetta
-	fII <- length(jj[k == 2])
-	#numero elementi ordine 2
-	fIII <- length(jj[k == 3])
-	#numero elementi ordine 3(NON NECESSARIA DA ELIMINARE)
-	
+	check_name(pred, "pred")
+	check_name(mod1, "mod1")
+	check_name(mod2, "mod2")
+	ord <- mod2 == "none"
+	selected <- c(pred, mod1, if (!ord) mod2)
+	if (anyDuplicated(selected)) {
+		stop("The predictor and moderators must refer to distinct variables.", call. = FALSE)
+	}
+	find_variable <- function(value, argument) {
+		position <- which(term_order == 1L & nam == value & nam != "(Intercept)")
+		if (length(position) != 1L) {
+			stop("Variable specified in '", argument,
+				"' not found as a unique main effect in the model: ",
+				encodeString(value, quote = '"'), ".", call. = FALSE)
+		}
+		position
+	}
+	find_interaction <- function(variables) {
+		position <- which(vapply(jj, function(parts) {
+			length(parts) == length(variables) && setequal(parts, variables)
+		}, logical(1)))
+		if (length(position) != 1L) {
+			stop("Required interaction missing or ambiguous in the model: ",
+				encodeString(paste(variables, collapse = ":"), quote = '"'),
+				".", call. = FALSE)
+		}
+		position
+	}
+	pos_pred <- find_variable(pred, "pred")
+	pos_mod <- find_variable(mod1, "mod1")
+	if (!ord) pos_mod1 <- find_variable(mod2, "mod2")
 	
 	if (ord == TRUE) {
-		pos_pred <- grep(paste0("\\b",pred,"\\b"), jj[1:fI])
-		#posizione predittore + intercetta
-		pos_mod <- grep(paste0("\\b",mod1,"\\b"), jj[1:fI])
-		#posizione moderatore + intercetta
-		
-		
-		pos_pred_mod1 <- fI + grep(paste0("\\b",mod1,"\\b"), jj[(fI + 1):(fI + fII)])
-		#posizione moderatore + intercetta
-		pos_pred_mod2 <- fI + grep(paste0("\\b",pred,"\\b"), jj[(fI + 1):(fI + fII)])
-		#posizione moderatore + intercetta 
-		posint2 <- sum((pos_pred_mod1 %in% pos_pred_mod2) * pos_pred_mod1)
-		#posiz finale
+		posint2 <- find_interaction(c(pred, mod1))
 		
 		nomX <- names(regr$coef)[pos_pred]
 		nomZ <- names(regr$coef)[pos_mod]
@@ -185,44 +191,10 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 	
 	if (ord == FALSE) {
 		
-		# ordine 1
-		pos_pred <- grep(paste0("\\b",pred,"\\b"), jj[1:fI])
-		#posizione predittore + intercetta
-		pos_mod <- grep(paste0("\\b",mod1,"\\b"), jj[1:fI])
-		#posizione moderatore + intercetta
-		pos_mod1 <- grep(paste0("\\b",mod2,"\\b"), jj[1:fI])
-		#posizione moderatore 2 + intercetta
-		
-		
-		# ordine 2
-		pos_II_mod1 <- fI + grep(paste0("\\b",mod1,"\\b"), jj[(fI + 1):(fI + fII)])
-		#posizione moderatore 1 + intercetta
-		pos_II_mod2 <- fI + grep(paste0("\\b",mod2,"\\b"), jj[(fI + 1):(fI + fII)])
-		#posizione moderatore + intercetta
-		pos_II_pred <- fI + grep(paste0("\\b",pred,"\\b"), jj[(fI + 1):(fI + fII)])
-		#posizione moderatore + intercetta
-		
-		pos_pred_mod1 <- intersect(pos_II_pred, pos_II_mod1)
-		pos_pred_mod2 <- intersect(pos_II_pred, pos_II_mod2)
-		pos_mod1_mod2 <- intersect(pos_II_mod1, pos_II_mod2)
-		
-		# ordine 3
-		pos_III_mod1 <- fI + fII + grep(paste0("\\b",mod1,"\\b"), jj[(fI + fII + 
-			1):(fI + fII + fIII)])
-		#posizione moderatore 1 + intercetta
-		pos_III_mod2 <- fI + fII + grep(paste0("\\b",mod2,"\\b"), jj[(fI + fII + 
-			1):(fI + fII + fIII)])
-		#posizione moderatore + intercetta
-		pos_III_pred <- fI + fII + grep(paste0("\\b",pred,"\\b"), jj[(fI + fII + 
-			1):(fI + fII + fIII)])
-		#posizione moderatore + intercetta
-		
-		pos_pred_mod1_mod2 <- intersect(intersect(pos_III_pred, 
-			pos_III_mod1), pos_III_mod2)
-		
-		
-		
-		
+		pos_pred_mod1 <- find_interaction(c(pred, mod1))
+		pos_pred_mod2 <- find_interaction(c(pred, mod2))
+		pos_mod1_mod2 <- find_interaction(c(mod1, mod2))
+		pos_pred_mod1_mod2 <- find_interaction(c(pred, mod1, mod2))
 		
 		nomX <- names(regr$coef)[pos_pred]
 		nomZ <- names(regr$coef)[pos_mod]
