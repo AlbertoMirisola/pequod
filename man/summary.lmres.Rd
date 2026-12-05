@@ -27,6 +27,11 @@ return simple and nested summaries
 \value{
 The function summary is used to obtain a simple of nested summary of the results.
 
+P-values are computed at full precision and formatted when printed.
+Coefficient p-values, and overall-model p-values in nested summaries, are
+retained at full precision in the returned summary. Overall-model p-values
+are computed from unrounded F statistics.
+
 }
 
 \author{

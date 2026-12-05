@@ -366,6 +366,8 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	#########################################################
 	
 	summary.lmres <- function(object, type="default",...){
+		# Keep p-values and intermediate F statistics at full precision.
+		# printCoefmat() formats p-values when the summary is printed.
 		
 		
   ## summary default ##
@@ -390,7 +392,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 			tval <- coef(mm) / se
 			TAB <- cbind(Estimate = coef(mm),StdErr = se,t.value = tval,
 			beta=object$beta.Stepfin, p.value = 2*pt(-abs(tval), df=mm$df))
-			TAB<-round(TAB,5)
+			TAB[,1:4]<-round(TAB[,1:4],5)
 
 	#residuals
 			resi<-summary(mm$residuals)
@@ -399,7 +401,6 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	#fstatistic
 			su<-summary(mm)
 			fstatistic<-su$fstatistic
-			fstatistic<-round(fstatistic,4)
 
 	#R, R square and adjusted R square
 			R<-sqrt(su$r.squared)
@@ -433,13 +434,12 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 			tval <- coef(mm) / se
 			TAB <- cbind(Estimate = coef(mm),StdErr = se,t.value = tval,
 			beta=object$beta.Stepfin, p.value = 2*pt(-abs(tval), df=mm$df))
-			TAB<-round(TAB,5)
+			TAB[,1:4]<-round(TAB[,1:4],5)
 	
 			
 	#fstatistic
 			su<-summary(mm)
 			fstatistic<-su$fstatistic
-			fstatistic<-round(fstatistic,2)
 
 	#R, R square and adjusted R square
 			R<-sqrt(su$r.squared)
@@ -453,7 +453,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	
 	
 			colnames(stat)<-c("R  ","R^2 "," Adj. R^2", "F  ","df1 ","df2 ","p.value")
-			stat<-round(stat,2)
+			stat[,-ncol(stat)]<-round(stat[,-ncol(stat)],2)
 	
 	#output list
 			res<-list(type=type, stat=stat, regr.order=regr.order, f1=formula1,  coefficients=TAB)
@@ -477,7 +477,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 			tval <- coef(mm1) / se
 			TAB1 <- cbind(Estimate = coef(mm1),StdErr = se,t.value = tval,
 			beta=object$beta.StepI, p.value = 2*pt(-abs(tval), df=mm1$df))
-			TAB1<-round(TAB1,5)
+			TAB1[,1:4]<-round(TAB1[,1:4],5)
 	
 			MODEL_1<-as.matrix(c(NA,NA,NA,NA,NA))
 			MODEL_1<-t(MODEL_1)
@@ -488,7 +488,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 			tval <- coef(mm) / se
 			TAB <- cbind(Estimate = coef(mm),StdErr = se,t.value = tval,
 			beta=object$beta.Stepfin, p.value = 2*pt(-abs(tval), df=mm$df))
-			TAB<-round(TAB,5)
+			TAB[,1:4]<-round(TAB[,1:4],5)
 	
 			MODEL_2<-as.matrix(c(NA,NA,NA,NA,NA))
 			MODEL_2<-t(MODEL_2)
@@ -505,7 +505,6 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	#fstatistic step I
 			su<-summary(mm1)
 			fstatistic<-su$fstatistic
-			fstatistic<-round(fstatistic,4)
 
 	#step I: R, R square and adjusted R square
 			R<-sqrt(su$r.squared)
@@ -520,7 +519,6 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	#fstatistic step II
 			su<-summary(mm)
 			fstatistic<-su$fstatistic
-			fstatistic<-round(fstatistic,2)
 
 	#step II: R, R square and adjusted R square
 			R<-sqrt(su$r.squared)
@@ -534,7 +532,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	
 			stat<-rbind(Fs1,Fs3)
 			colnames(stat)<-c("R  ","R^2 "," Adj. R^2","  Diff.R^2","F  ","df1 ","df2 ","p.value")
-			stat<-round(stat,2)
+			stat[,-ncol(stat)]<-round(stat[,-ncol(stat)],2)
 		
 		
 	#output list
@@ -565,7 +563,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 			tval <- coef(mm1) / se
 			TAB1 <- cbind(Estimate = coef(mm1),StdErr = se,t.value = tval,
 			beta=object$beta.StepI, p.value = 2*pt(-abs(tval), df=mm1$df))
-			TAB1<-round(TAB1,5)
+			TAB1[,1:4]<-round(TAB1[,1:4],5)
 	
 			MODEL_1<-as.matrix(c(NA,NA,NA,NA,NA))
 			MODEL_1<-t(MODEL_1)
@@ -576,7 +574,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 			tval <- coef(mm2) / se
 			TAB2 <- cbind(Estimate = coef(mm2),StdErr = se,t.value = tval,
 			beta=object$beta.StepII, p.value = 2*pt(-abs(tval), df=mm2$df))
-			TAB2<-round(TAB2,5)
+			TAB2[,1:4]<-round(TAB2[,1:4],5)
 	
 			MODEL_2<-as.matrix(c(NA,NA,NA,NA,NA))
 			MODEL_2<-t(MODEL_2)
@@ -587,7 +585,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 			tval <- coef(mm) / se
 			TAB <- cbind(Estimate = coef(mm),StdErr = se,t.value = tval,
 			beta=object$beta.Stepfin, p.value = 2*pt(-abs(tval), df=mm$df))
-			TAB<-round(TAB,5)
+			TAB[,1:4]<-round(TAB[,1:4],5)
 	
 			MODEL_3<-as.matrix(c(NA,NA,NA,NA,NA))
 			MODEL_3<-t(MODEL_3)
@@ -605,7 +603,6 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	#fstatistic step I
 			su<-summary(mm1)
 			fstatistic<-su$fstatistic
-			fstatistic<-round(fstatistic,4)
 			
 			#step I: R, R square and adjusted R square
 			R<-sqrt(su$r.squared)
@@ -619,7 +616,6 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	#fstatistic step II
 			su<-summary(mm2)
 			fstatistic<-su$fstatistic
-			fstatistic<-round(fstatistic,4)
 			
 			#step II: R, R square and adjusted R square
 			R<-sqrt(su$r.squared)
@@ -633,7 +629,6 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	#fstatistic step III
 			su<-summary(mm)
 			fstatistic<-su$fstatistic
-			fstatistic<-round(fstatistic,4)
 			
 
 
@@ -650,7 +645,7 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 			
 			stat<-rbind(Fs1,Fs2,Fs3)
 			colnames(stat)<-c("R  ","R^2 "," Adj. R^2","  Diff.R^2","F  ","df1 ","df2 ","p.value")
-			stat<-round(stat,2)
+			stat[,-ncol(stat)]<-round(stat[,-ncol(stat)],2)
 	
 	
 	
