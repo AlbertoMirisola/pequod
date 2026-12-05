@@ -49,7 +49,9 @@ finite and nonnegative in the selected sample, with at least one
 positive weight among complete cases.
 }
   \item{\dots}{
-Reserved for additional arguments; currently unused by the default method.
+Additional arguments for other methods. The default method raises an error
+for every argument passed through \code{...}, including \code{offset =}.
+The error lists the names supplied and identifies unnamed extras by position.
 }
 }
 \details{

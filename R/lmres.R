@@ -171,6 +171,16 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
 	
  ## lmres default ################### 
 	lmres.default <- function(formula, data,residual_centering=FALSE,centered="none",subset=NULL,weights=NULL, ...){
+		fit_call <- match.call(expand.dots = FALSE)
+		extra <- fit_call[["..."]]
+		if (length(extra)) {
+			labels <- paste0("<unnamed #", seq_along(extra), ">")
+			arg_names <- names(extra)
+			named <- nzchar(arg_names)
+			labels[named] <- encodeString(arg_names[named], quote = "'")
+			stop("Unsupported arguments to lmres(): ", paste(labels, collapse = ", "),
+			     call. = FALSE)
+		}
 		formula <- as.formula(formula, env=parent.frame())
 		data <- as.data.frame(data)
 		w <- eval(substitute(weights), data, environment(formula))
@@ -205,7 +215,6 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
 		}
 		centered<-as.character(centered)
 		residual_centering<-as.logical(residual_centering)
-        fit_call <- match.call()
         fit_call[[1L]] <- quote(pequod::lmres)
         preditt(formula, data, residual_centering, centered, weights = w, fit_call = fit_call)
 		}

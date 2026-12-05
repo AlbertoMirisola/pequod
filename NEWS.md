@@ -20,6 +20,10 @@
 
 ## Bug fixes
 
+- The default `lmres()` method reports unsupported arguments before fitting.
+  Earlier versions silently ignored extra arguments such as `offset =` or
+  the misspelling `centred =`. Review affected calls and refit the model
+  with the intended specification.
 - Honor `weights` in `lmres()`. Previously the argument was silently
   ignored, so refit saved analyses that requested weights. The hierarchy
   and residual centering use weighted least squares. Predictor centering,
