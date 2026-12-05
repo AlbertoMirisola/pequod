@@ -12,8 +12,11 @@ stage_formula <- function(response, predictors, intercept, env) {
 # included lower-order terms involving only variables in that product. For a
 # three-way term the two-way columns have already been residualized. Including
 # exactly the fitted intercept convention preserves each stage's column space.
-residualize_products <- function(design, assignment, term_order, factors) {
+residualize_products <- function(design, assignment, term_order, factors,
+                                 weights = NULL) {
     membership <- factors != 0
+    active <- if (is.null(weights)) rep(TRUE, nrow(design)) else weights > 0
+    norm_weights <- if (is.null(weights)) 1 else weights[active] / max(weights)
     for (degree in seq.int(2L, max(term_order))) {
         for (term in which(term_order == degree)) {
             outside <- !membership[, term]
@@ -23,16 +26,22 @@ residualize_products <- function(design, assignment, term_order, factors) {
             product <- assignment == term
             if (any(lower) && any(product)) {
                 products <- design[, product, drop = FALSE]
-                projection <- stats::lm.fit(design[, lower, drop = FALSE], products)
+                parents_design <- design[, lower, drop = FALSE]
+                projection <- if (is.null(weights)) {
+                    stats::lm.fit(parents_design, products)
+                } else {
+                    stats::lm.wfit(parents_design, products, weights)
+                }
                 residuals <- matrix(projection$residuals, nrow = nrow(design))
                 # lm's QR tests independence against the norm of the original
                 # column. Reusing an almost-zero residual as a new column
                 # would instead test against the norm of its rounding error.
                 for (j in seq_len(ncol(products))) {
-                    scale <- max(abs(products[, j]))
-                    if (scale == 0 || sum((residuals[, j] / scale)^2) <
-                        projection$qr$tol^2 * sum((products[, j] / scale)^2)) {
-                        residuals[, j] <- 0
+                    column <- products[active, j]
+                    scale <- max(abs(column))
+                    if (scale == 0 || sum(norm_weights * (residuals[active, j] / scale)^2) <
+                        projection$qr$tol^2 * sum(norm_weights * (column / scale)^2)) {
+                        residuals[active, j] <- 0
                     }
                 }
                 design[, product] <- residuals
@@ -51,14 +60,25 @@ stage_betas <- function(fit) {
     # The historical beta vector leaves the intercept's NA entry unnamed.
     names(beta)[!predictor] <- ""
     if (any(predictor)) {
+        weights <- stats::weights(fit)
         sx <- vapply(seq_len(ncol(design))[predictor],
-                     function(i) sd(design[, i]), numeric(1L))
-        beta[predictor] <- b[predictor] * sx / sd(fit$model[[1L]])
+                     function(i) lmres_sd(design[, i], weights), numeric(1L))
+        beta[predictor] <- b[predictor] * sx / lmres_sd(fit$model[[1L]], weights)
     }
     beta
 }
 
-preditt <- function(formula, data, residual_centering = FALSE, centered = "none") {
+# lm evaluates its weights expression in the data/formula environment. Pass
+# the already selected vector literally so columns with the same name as a
+# local variable cannot shadow it, and '.' includes only user predictors.
+lmres_lm <- function(formula, data, weights) {
+    fit_call <- quote(stats::lm(formula, data = data, na.action = stats::na.omit))
+    fit_call$weights <- weights
+    eval(fit_call)
+}
+
+preditt <- function(formula, data, residual_centering = FALSE, centered = "none",
+                    weights = NULL) {
     if (!"none" %in% centered) {
         absent <- centered[is.na(match(centered, names(data)))]
         if (length(absent)) {
@@ -67,12 +87,17 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
                  call. = FALSE)
         }
         for (name in unique(centered)) {
-            data[[name]] <- data[[name]] - mean(data[[name]], na.rm = TRUE)
+            data[[name]] <- data[[name]] - lmres_mean(data[[name]], weights, na.rm = TRUE)
         }
     }
 
     # Use one complete-case sample and preserve lm's coding of factor levels.
-    original <- lm(formula, data = data, na.action = na.omit)
+    original <- lmres_lm(formula, data, weights)
+    fit_weights <- stats::weights(original)
+    if (!is.null(fit_weights) && !any(fit_weights > 0)) {
+        stop("At least one complete observation must have positive 'weights'.",
+             call. = FALSE)
+    }
     terms <- original$terms
     if (length(attr(terms, "offset"))) {
         stop("Formula offsets are not supported by lmres().", call. = FALSE)
@@ -87,7 +112,7 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
     intercept <- as.logical(attr(terms, "intercept"))
     if (residual_centering && order > 1L) {
         design <- residualize_products(design, assignment, term_order,
-                                       attr(terms, "factors"))
+                                       attr(terms, "factors"), fit_weights)
     }
 
     # Assignment 0 denotes the intercept. Positive assignments point to
@@ -110,14 +135,19 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
     # calls can be refitted after lmres() returns. All stages share these data.
     stage_env <- list2env(as.list(fit_data), parent = asNamespace("stats"))
     names(stage_env[[response]]) <- rownames(fit_data)
+    if (!is.null(fit_weights)) {
+        weight_key <- make.unique(c(names(fit_data), ".pequod_weights"))[ncol(fit_data) + 1L]
+        stage_env[[weight_key]] <- fit_weights
+    }
     fits <- vector("list", order)
     output <- list(regr.order = order)
     for (degree in seq_len(order)) {
         stage <- if (degree == order) "Stepfin" else c("StepI", "StepII")[degree]
         f <- stage_formula(response, expanded_names[column_order <= degree],
                            intercept, stage_env)
-        fit <- lm(f, data = fit_data)
+        fit <- lmres_lm(f, fit_data, fit_weights)
         fit$call <- call("lm", formula = f)
+        if (!is.null(fit_weights)) fit$call$weights <- as.name(weight_key)
         fits[[degree]] <- fit
         output[[paste0("formula.", stage)]] <- paste(deparse(f, width.cutoff = 500L),
                                                      collapse = " ")
@@ -136,25 +166,45 @@ preditt <- function(formula, data, residual_centering = FALSE, centered = "none"
     output
 }
 
-	lmres<- function(formula,data,residual_centering,centered,subset=NULL, ...) UseMethod("lmres")
+	lmres<- function(formula,data,residual_centering,centered,subset=NULL,weights=NULL, ...) UseMethod("lmres")
 	
  ## lmres default ################### 
-	lmres.default <- function(formula, data,residual_centering=FALSE,centered="none",subset=NULL, ...){
+	lmres.default <- function(formula, data,residual_centering=FALSE,centered="none",subset=NULL,weights=NULL, ...){
 		formula <- as.formula(formula, env=parent.frame())
 		data <- as.data.frame(data)
+		w <- eval(substitute(weights), data, environment(formula))
+		if (!is.null(w)) {
+			if (!is.numeric(w) || !is.null(dim(w)) || length(w) != nrow(data)) {
+				stop("'weights' must be a numeric vector with one value per row of 'data'.",
+				     call. = FALSE)
+			}
+			# Use data-frame row indexing for character row names, duplicates
+			# and missing indices, exactly as for the observation data.
+			w <- data.frame(weight = as.numeric(w), row.names = rownames(data))
+		}
 		if(!missing(subset)){
 			# Select original rows before centering or fitting any model.
 			rows <- eval(substitute(subset), data, environment(formula))
 			if(!is.null(rows)){
 				data <- data[rows, , drop=FALSE]
+				if (!is.null(w)) w <- w[rows, , drop=FALSE]
 				if(nrow(data)==0L){
 					stop("'subset' selects no observations.", call.=FALSE)
 					}
 				}
 			}
+		if (!is.null(w)) {
+			w <- w$weight
+			if (any(is.infinite(w)) || any(w < 0, na.rm = TRUE)) {
+				stop("'weights' must be nonnegative and finite (or missing).", call. = FALSE)
+			}
+			if (!any(w > 0, na.rm = TRUE)) {
+				stop("At least one selected observation must have positive 'weights'.", call. = FALSE)
+			}
+		}
 		centered<-as.character(centered)
 		residual_centering<-as.logical(residual_centering)
-		est <- preditt(formula, data,residual_centering,centered)
+		est <- preditt(formula, data,residual_centering,centered,weights=w)
 		est$call <- match.call()
 		class(est) <- "lmres"
 		est
@@ -225,7 +275,10 @@ summary.lmres <- function(object, type="default",...){
 			TAB <- lmres_coefficient_table(mm, object$beta.Stepfin)
 
 	#residuals
-			resi<-summary(mm$residuals)
+			w <- stats::weights(mm)
+			r <- mm$residuals
+			resi <- summary(if (is.null(w)) r else r[w > 0])
+			if (!is.null(w)) resi["Mean"] <- lmres_mean(r, w)
 			resi<-round(resi,4)
 
 	#fstatistic

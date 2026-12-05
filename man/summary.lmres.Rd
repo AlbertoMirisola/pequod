@@ -32,6 +32,11 @@ Coefficient p-values, and overall-model p-values in nested summaries, are
 retained at full precision in the returned summary. Overall-model p-values
 are computed from unrounded F statistics.
 
+For weighted fits the coefficient table, model statistics and comparisons
+use weighted least squares. The residual summary describes raw residuals
+among cases with positive weight. Its mean is weighted; its quantiles
+describe those observed cases.
+
 For a model without an intercept, \code{R_squared} uses zero as the
 reference for the response, as in \code{summary.lm()}. The nested summary
 uses this definition at every stage, including for changes in R-squared.

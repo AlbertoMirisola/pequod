@@ -2,6 +2,12 @@
 
 ## Bug fixes
 
+- Honor `weights` in `lmres()`. Previously the argument was silently
+  ignored, so refit saved analyses that requested weights. The hierarchy
+  and residual centering use weighted least squares. Predictor centering,
+  standardized coefficients and continuous simple-slope levels use weighted
+  means and sample standard deviations. Simple-slope tests and plots follow
+  the weighted model. Subsetting preserves row-to-weight alignment.
 - Respect `0 +` and `- 1` in `lmres()` throughout the hierarchy. Earlier
   versions could discard the first predictor and add an intercept, so refit
   saved analyses that requested a model without one. Standardized coefficients

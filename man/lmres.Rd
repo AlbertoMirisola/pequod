@@ -8,9 +8,10 @@ Moderated regression with residual centering}
 Fit moderated linear regression with both residual centering and mean centering methods. 
 }
 \usage{
-lmres(formula, data, residual_centering, centered, subset = NULL, ...)
+lmres(formula, data, residual_centering, centered, subset = NULL,
+    weights = NULL, ...)
 \method{lmres}{default}(formula, data, residual_centering=FALSE,
-    centered = "none", subset = NULL, ...)
+    centered = "none", subset = NULL, weights = NULL, ...)
 
 }
 %- maybe also 'usage' for other objects documented here.
@@ -38,6 +39,14 @@ environment of \code{formula} (the calling environment for a character
 formula). Selection occurs before mean centering, residual centering, and
 model fitting. Omitted or \code{NULL} uses all rows. A selection containing
 no rows raises an error.
+}
+  \item{weights}{
+An optional numeric vector with one weight per row of the original
+\code{data}. A column name or expression is evaluated in \code{data}
+and then in the formula environment, before applying \code{subset}.
+\code{NULL} gives ordinary least squares. Nonmissing weights must be
+finite and nonnegative in the selected sample, with at least one
+positive weight among complete cases.
 }
   \item{\dots}{
 Reserved for additional arguments; currently unused by the default method.
@@ -72,6 +81,21 @@ selected rows of \code{data} to \code{lmres()}. Means are computed within
 those rows, and all intermediate and final regressions use the selected
 data. Existing missing-value handling is applied after selection: means
 ignore missing values and model fitting omits incomplete cases.
+
+When \code{weights} is supplied, all stages minimize the weighted sum of
+squared residuals as in \code{stats::lm()}. The same weights are used
+when residualizing interaction columns. A missing weight excludes the row.
+A zero weight contributes neither to estimation nor to descriptive moments.
+For mean centering, each requested column uses its own nonmissing values
+in the selected sample, before incomplete model rows are omitted. Beta
+coefficients and simple-slope levels use the fitted sample.
+
+For normalized positive weights \eqn{p_i = w_i / \sum_j w_j}, the weighted
+sample variance is \eqn{\sum_i p_i (x_i - \bar{x}_w)^2 / (1 - \sum_i p_i^2)}.
+This is the convention used by \code{stats::cov.wt(method = "unbiased")}.
+Uniform positive weights give the usual sample standard deviation.
+Model-based standard errors and residual degrees of freedom follow
+\code{stats::lm()} for precision weights.
 }
 \value{
 lmres returns an object of class "lmres". 
@@ -136,6 +160,11 @@ nobs(model_subset$Stepfin)
 through_origin <- lmres(mpg ~ 0 + wt * hp + qsec, data = mtcars,
                         residual_centering = TRUE)
 summary(through_origin, type = "nested")
+
+## Give manual-transmission cars four times the weight of the other cars
+weighted <- lmres(mpg ~ wt * hp, data = mtcars,
+                  weights = ifelse(am == 1, 4, 1))
+coef(weighted$Stepfin)
 }
 % Add one or more standard keywords, see file 'KEYWORDS' in the
 % R documentation directory.

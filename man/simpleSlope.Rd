@@ -56,6 +56,13 @@ mean-centered scale if requested. Tests use the fitted model's residual
 degrees of freedom. If linear dependencies prevent estimation of the
 requested conditional regression surface, probing reports an error.
 
+When \code{lmres()} was fitted with weights, continuous predictor and
+moderator levels are the fitted sample's weighted mean plus or minus one
+weighted sample standard deviation (see \code{\link{lmres}}). Coded
+variables use the observed minimum and maximum among positive-weight
+cases. Slope tests and significance bounds use the covariance matrix
+and residual degrees of freedom of the weighted fit.
+
 For slope difference tests with one moderator held at its low value (cases c
 and d in Dawson and Richter, 2006), the covariance terms follow the general
 standard-error derivation in the Appendix, p. 926: \eqn{+2 W_L s_{47}} and

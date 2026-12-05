@@ -38,6 +38,8 @@ endpoint: two slopes for a two-way interaction and four slopes for a three-way
 interaction.
 The endpoints are the predictions returned by \code{simpleSlope()},
 including for models fitted without an intercept or with residual centering.
+For weighted models the endpoints use the weighted probe levels described
+in \code{\link{simpleSlope}}.
 }
 \value{
 PlotSlope returns an object of class "ggplot". 

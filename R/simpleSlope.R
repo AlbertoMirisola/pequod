@@ -61,6 +61,7 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 	beta <- coef(regr)
 	macov <- vcov(regr)
 	design <- model.matrix(regr)
+	weights <- regr[["weights"]]
 	has_intercept <- attr(stats::terms(regr), "intercept") == 1L
 	intercept <- if (has_intercept) unname(beta["(Intercept)"]) else 0
 	df_t <- stats::df.residual(regr)
@@ -69,7 +70,10 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 	if (!is.null(object[["raw.fit"]])) {
 		nam <- gsub(":", ".XX.", names(beta), fixed = TRUE)
 	} else {
-		nam <- c(if (has_intercept) "(Intercept)", names(regr$model)[-1L])
+		# Stage models have one numeric column per expanded predictor. The
+		# response comes first and optional model-frame weights come last.
+		predictors <- seq_len(ncol(design) - as.integer(has_intercept))
+		nam <- c(if (has_intercept) "(Intercept)", names(regr$model)[1L + predictors])
 	}
 	jj <- strsplit(nam, ".XX.", fixed = TRUE)
 	# model.matrix() labels a non-syntactic numeric variable with backticks.
@@ -134,8 +138,11 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 	# match its columns for both intercept conventions.
 	probe_levels <- function(position, variable) {
 		values <- design[, position]
-		if (variable %in% coded) return(range(values))
-		mean(values) + c(-1, 1) * sd(values)
+		if (variable %in% coded) {
+			if (!is.null(weights)) values <- values[weights > 0]
+			return(range(values))
+		}
+		lmres_mean(values, weights) + c(-1, 1) * lmres_sd(values, weights)
 	}
 	if (ord == TRUE) {
 		
