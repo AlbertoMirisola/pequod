@@ -18,12 +18,12 @@ preditt<-function(formula, data, residual_centering= FALSE, centered="none"){
 	
 	# dataframe for mean-centered continuous predictors	
 		else{
-			vpos<-0
-			options(warn=-1)
-			for(i in (1:length(centered))){ 
-				vpos[i]<-grep( centered[i], names(data))
+			vpos<-match(centered, names(data))
+			if(anyNA(vpos)){
+				stop("Variables in 'centered' not found in 'data': ",
+					paste(encodeString(centered[is.na(vpos)], quote="\""),
+						collapse=", "), call.=FALSE)
 				}
-	options(warn=0)			
 	
 	
 	centr<-function(k){

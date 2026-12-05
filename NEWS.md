@@ -2,6 +2,11 @@
 
 ## Bug fixes
 
+- Match variable names in `centered` exactly, so that requests such as `"x"`
+  cannot select a different column such as `"x2"` or `"x.extra"`. Unknown
+  names now produce an error listing the missing variables. The mean-centering
+  calculation is unchanged, and name selection no longer changes the global
+  warning option.
 - Preserve full-precision coefficient and overall-model p-values in
   `summary.lmres()`, including nested summaries. Compute overall-model
   p-values from unrounded F statistics, and format p-values only when printing

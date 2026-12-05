@@ -21,7 +21,10 @@ an object of class "formula": a symbolic description of the model to be fitted.
 a data frame
 }
 \item{centered}{
-variables wich must be centered 
+A character vector of exact column names in \code{data} identifying the
+variables to mean-center. Names are matched literally, not by partial
+matches or regular expressions. An error is raised if a requested name is
+absent from \code{data}. The default \code{"none"} disables mean centering.
 }
  \item{residual_centering}{
 "FALSE" generate a moderated using standard lm regression, "TRUE" generate a moderated regression with residuals centering
