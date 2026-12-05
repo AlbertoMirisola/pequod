@@ -162,11 +162,12 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		
 		
 		
-		#Baur & Curran
-		a <- ((1.96)^2) * (macov[posint2, posint2]) - ((regr$coef[[posint2]])^2)
-		b <- ((1.96)^2) * (macov[pos_pred, posint2]) - ((regr$coef[[posint2]]) * 
+		# Bauer & Curran: use the same t reference as the simple slope tests.
+		critical_t <- qt(0.975, df = df_t)
+		a <- (critical_t^2) * (macov[posint2, posint2]) - ((regr$coef[[posint2]])^2)
+		b <- (critical_t^2) * (macov[pos_pred, posint2]) - ((regr$coef[[posint2]]) *
 			(regr$coef[[pos_pred]]))
-		co <- ((1.96)^2) * (macov[pos_pred, pos_pred]) - ((regr$coef[[pos_pred]])^2)
+		co <- (critical_t^2) * (macov[pos_pred, pos_pred]) - ((regr$coef[[pos_pred]])^2)
 		
 		
 		

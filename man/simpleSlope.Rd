@@ -58,6 +58,13 @@ Two-sided t-test p-values are computed directly from the upper tail of the
 t distribution to preserve the precision of small probabilities. Ordinary
 and Bonferroni p-values are retained without rounding in the returned object
 and its summary.
+
+For two-way interactions, the Johnson-Neyman bounds use the critical value
+\code{qt(0.975, Df)}, with the same degrees of freedom as the simple slope
+tests, rather than the fixed large-sample approximation 1.96. At finite
+boundaries, the two-sided test of the conditional slope has p-value 0.05.
+The bounds are expressed on the moderator scale used in the fitted model,
+which is the centered scale when the moderator was mean-centered.
 }
 \value{
 simpleSlope returns an object of class "simpleSlope". 
@@ -70,7 +77,8 @@ An object of class "simpleSlope" is a list containing at least the following com
 \item{simple_slope}{a matrix summarizing simple slopes results}
 \item{delta_slope}{(only for three way interaction)a matrix summarizing difference slope tests } 
 \item{Df}{degree of freedom} 
-\item{conf95}{(only for two way interaction)confidence interval of moderator region of significance}
+\item{conf95}{(only for two-way interactions) the lower and upper moderator
+values delimiting the Johnson-Neyman region of significance at the 0.05 level.}
 
 
 }

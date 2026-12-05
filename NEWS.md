@@ -2,6 +2,11 @@
 
 ## Bug fixes
 
+- Use `qt(0.975, Df)` instead of the fixed large-sample value 1.96 for the
+  two-way Johnson-Neyman region of significance in `simpleSlope()`. The bounds
+  now use the same t reference distribution as the simple slope tests and
+  may change, especially with few residual degrees of freedom. Slopes,
+  standard errors, test statistics, p-values, and three-way results are unchanged.
 - Match `pred`, `mod1`, and `mod2` in `simpleSlope()` by exact main-effect
   names, and identify interactions by their exact components regardless of
   order. Similar names such as `x`, `x.extra`, and `xXextra` no longer cause

@@ -3,7 +3,7 @@ ggplot2,
 car, methods
 )
 importFrom(stats,lm,as.formula,na.omit,model.matrix,sd,residuals,
-anova, pf,printCoefmat,vcov,pt,coef)
+anova, pf,printCoefmat,vcov,pt,qt,coef)
 export(
 lmres,
 summary.lmres,
