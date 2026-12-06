@@ -1,88 +1,37 @@
-PlotSlope <- function(object, namemod = "default", 
-	namex = "default", namey = "default", limitx = "default", 
-	limity = "default") {
-	yini<-yend<-NULL
-	pmatr <- object$Points
-	nomY <- object$nomY
-	nomX <- object$nomX
-	X_1L <- object$X_1L
-	X_1H <- object$X_1H
-	if (namex == "default") namex <- nomX
-	if (namey == "default") namey <- nomY
-	xlimits <- if (length(limitx) == 2) limitx else NULL
-	ylimits <- if (length(limity) == 2) limity else NULL
-	
-	if (object$orde == 2) {
-		nam <- dimnames(object$simple_slope)[1]
-		nam <- nam[[1]]
-		r1 <- nam[1]
-		r2 <- nam[2]
-		
-		xini <- rep(X_1L, 2)
-		xend <- rep(X_1H, 2)
-		fact <- c(5, 6)
-		mat <- cbind(fact, xini, pmatr[, 1], xend, pmatr[, 2])
-		mat <- as.data.frame(mat)
-		names(mat) <- c("fact", "xini", "yini", "xend", "yend")
-		p <- ggplot(mat, aes(x = xini, y = yini))
-		p1 <- p + geom_segment(aes(xend = xend, yend = yend))
-		p1 <- p1 + scale_x_continuous(namex, limits = xlimits) +
-			scale_y_continuous(namey, limits = ylimits)
-		p1 <- p1 + geom_point(size = 3, aes(shape = factor(fact))) + 
-			geom_point(aes(x = xend, y = yend, shape = factor(fact)), 
-				size = 3)
-		
-		if (length(namemod) == 1) {
-			p1 <- p1 + scale_shape(name = "Moderator", breaks = c(5, 
-				6), labels = c(r1, r2))
-		}
-		if (length(namemod) > 1) {
-			if (length(namemod) != 2) {
-				stop("length of namemod vector must be = 2")
-			}
-			p1 <- p1 + scale_shape(name = "Moderator", breaks = c(5, 
-				6), labels = namemod)
-		}
-		
-		return(p1)
-	}
-	
-	if (object$orde == 3) {
-		
-		nam <- dimnames(object$simple_slope)[1]
-		nam <- nam[[1]]
-		r1 <- nam[1]
-		r2 <- nam[2]
-		r3 <- nam[3]
-		r4 <- nam[4]
-		
-		
-		xini <- rep(X_1L, 4)
-		xend <- rep(X_1H, 4)
-		fact <- c(5, 6, 7, 8)
-		mat <- cbind(fact, xini, pmatr[, 1], xend, pmatr[, 2])
-		mat <- as.data.frame(mat)
-		names(mat) <- c("fact", "xini", "yini", "xend", "yend")
-		p <- ggplot(mat, aes(x = xini, y = yini))
-		p1 <- p + geom_segment(aes(xend = xend, yend = yend))
-		p1 <- p1 + scale_x_continuous(namex, limits = xlimits) +
-			scale_y_continuous(namey, limits = ylimits)
-		p1 <- p1 + geom_point(size = 3, aes(shape = factor(fact))) + 
-			geom_point(aes(x = xend, y = yend, shape = factor(fact)), 
-				size = 3)
-		if (length(namemod) == 1) {
-			p1 <- p1 + scale_shape(name = "Moderators Combination", 
-				breaks = c(5, 6, 7, 8), labels = c(r1, r2, r3, 
-				r4))
-		}
-		if (length(namemod) > 1) {
-			if (length(namemod) != 4) {
-				stop("length of namemod vector must be = 4")
-			}
-			p1 <- p1 + scale_shape(name = "Moderators Combination", 
-				breaks = c(5, 6, 7, 8), labels = namemod)
-		}
-		return(p1)
-	}
-	
+PlotSlope <- function(object, namemod = "default",
+                      namex = "default", namey = "default",
+                      limitx = "default", limity = "default") {
+    condition <- xini <- yini <- xend <- yend <- NULL
+    points <- object$Points
+    n <- nrow(points)
+    if (identical(namemod, "default")) {
+        namemod <- rownames(points)
+    } else if (!is.character(namemod) || length(namemod) != n || anyNA(namemod)) {
+        stop("'namemod' must contain one label per plotted slope (", n,
+             " required).", call. = FALSE)
+    }
+
+    if (namex == "default") namex <- object$nomX
+    if (namey == "default") namey <- object$nomY
+    xlimits <- if (length(limitx) == 2L) limitx else NULL
+    ylimits <- if (length(limity) == 2L) limity else NULL
+    legend_title <- if (object$orde == 2L) "Moderator" else "Moderators Combination"
+
+    plot_data <- data.frame(condition = factor(seq_len(n)),
+                            xini = object$X_1L, yini = unname(points[, 1L]),
+                            xend = object$X_1H, yend = unname(points[, 2L]))
+    p <- ggplot(plot_data, aes(x = xini, y = yini))
+    # The default shape scale supplies six symbols. For larger sets, colour
+    # identifies each segment and its endpoints without losing any points.
+    if (n <= 6L) {
+        p <- p + aes(shape = condition) +
+            scale_shape(name = legend_title, labels = namemod)
+    } else {
+        p <- p + aes(colour = condition) +
+            scale_colour_discrete(name = legend_title, labels = namemod)
+    }
+    p + geom_segment(aes(xend = xend, yend = yend), show.legend = FALSE) +
+        geom_point(size = 3) + geom_point(aes(x = xend, y = yend), size = 3) +
+        scale_x_continuous(namex, limits = xlimits) +
+        scale_y_continuous(namey, limits = ylimits)
 }

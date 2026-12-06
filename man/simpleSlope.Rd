@@ -8,8 +8,10 @@ Simple slopes analysis for Moderated regression}
 Simple slope analysis according to Cohen, Cohen, West, & Aiken (2003); Bauer & Curran, (2005); and Dawson and Richter (2006) approaches. 
 }
 \usage{
-simpleSlope(object, pred, mod1, mod2, coded, ...)
-\method{simpleSlope}{default}(object, pred, mod1, mod2="none",coded = "none", ...)
+simpleSlope(object, pred, mod1, mod2, coded,
+            mod1_sd = c(-1, 1), mod2_sd = c(-1, 1), ...)
+\method{simpleSlope}{default}(object, pred, mod1, mod2 = "none", coded = "none",
+            mod1_sd = c(-1, 1), mod2_sd = c(-1, 1), ...)
 
 }
 %- maybe also 'usage' for other objects documented here.
@@ -33,15 +35,39 @@ factor contrast, use the fitted column name (for example, \code{"groupC1"}).
 Listed predictors or moderators are probed at their observed minimum and
 maximum. Other main effects in the same model can be included in a list
 reused across probes. Unknown names cause an error. The default
-\code{"none"} requests the usual mean plus or minus one standard deviation.
+\code{"none"} treats the predictor and moderators as continuous.
+}
+\item{mod1_sd}{
+Levels of the first continuous moderator, expressed as multiples of its sample
+standard deviation from its mean. For example, \code{c(-2, 0, 1)} selects two
+standard deviations below the mean, the mean, and one standard deviation above
+the mean. Supply one or more distinct finite numbers for a two-way interaction,
+or one or two for a three-way interaction. Levels are ordered from low to high.
+The default is \code{c(-1, 1)}. Ignored silently if \code{mod1} is in \code{coded}.
+}
+\item{mod2_sd}{
+Levels of the second continuous moderator, in the same units as \code{mod1_sd}.
+Supply one or two distinct finite numbers. The default is \code{c(-1, 1)}.
+Ignored when there is no second moderator or when \code{mod2} is in \code{coded}.
 }
   \item{\dots}{
 Reserved for additional arguments to methods.
 }
 }
 \details{
-	Simple slope analysis for moderated regression. If two way interaction is analyzed, the function computes simple slope analysis and region of significance( Bauer & Curran, 2005). 
-	If three way interaction is analyzed, the function compute simple slope analysis and difference slope test (Dawson and Richter, 2006).
+For a two-way interaction, each level of \code{mod1} gives one conditional
+slope of \code{pred} and a test of that slope against zero. The Johnson-Neyman
+region of significance (Bauer and Curran, 2005) uses the entire moderator
+scale and is independent of the selected levels.
+
+For a three-way interaction, the function estimates one slope for every
+combination of the selected moderator levels. The Dawson and Richter (2006)
+tests compare all pairs of these slopes. Two levels per moderator give four
+slopes and six comparisons. Fixing one moderator at a single level and varying
+the other over two gives two slopes and one comparison. Fixing both gives one
+slope and no pairwise comparisons. Bonferroni adjustment uses the number of
+comparisons made. \code{\link{PlotSlope}} draws the same slopes in both
+two-way and three-way analyses.
 
 The predictor and moderators must refer to distinct main effects in the fitted
 model. Names are matched exactly and case-sensitively, without partial matching
@@ -62,12 +88,14 @@ mean-centered scale if requested. Tests use the fitted model's residual
 degrees of freedom. If linear dependencies prevent estimation of the
 requested conditional regression surface, probing reports an error.
 
-When \code{lmres()} was fitted with weights, continuous predictor and
-moderator levels are the fitted sample's weighted mean plus or minus one
-weighted sample standard deviation (see \code{\link{lmres}}). Coded
-variables use the observed minimum and maximum among positive-weight
-cases. Slope tests and significance bounds use the covariance matrix
-and residual degrees of freedom of the weighted fit.
+Moderator levels are computed on the fitted sample. Each continuous level is
+the moderator mean plus the requested multiple of its standard deviation.
+The predictor endpoints used for plotting are one standard deviation below
+and above its mean, or its observed extremes when listed in \code{coded}.
+Weighted fits use weighted means and weighted sample standard deviations
+(see \code{\link{lmres}}). Coded variables use the observed minimum and
+maximum among positive-weight cases. Slope tests and significance bounds
+use the covariance matrix and residual degrees of freedom of the weighted fit.
 
 For slope difference tests with one moderator held at its low value (cases c
 and d in Dawson and Richter, 2006), the covariance terms follow the general
@@ -105,9 +133,16 @@ An object of class "simpleSlope" is a list containing at least the following com
 
 \item{nomY}{the name of dependent variable}
 \item{orde}{it's 2 for two way interaction, it's 3 for three way interaction }
-\item{points}{ Estimated points of dependent variable as a function of levels of moderators and predictor}
-\item{simple_slope}{a matrix summarizing simple slopes results}
-\item{delta_slope}{(only for three way interaction)a matrix summarizing difference slope tests } 
+\item{Points}{Predicted responses at the two predictor endpoints. Each row
+corresponds to one moderator level or combination of levels.}
+\item{moderator_levels}{A numeric matrix of the actual moderator values on
+the model scale, including any mean centering. Each column has the name of its
+moderator. Row labels and order match \code{Points} and \code{simple_slope}.}
+\item{simple_slope}{A matrix with one row per slope, in the same order as
+\code{Points}, giving its estimate, standard error, t statistic and p-value.}
+\item{delta_slope}{For three-way interactions, a matrix of pairwise slope
+difference tests with t statistics, ordinary p-values and Bonferroni-adjusted
+p-values. It has zero rows when both moderators are fixed at a single level.}
 \item{Df}{degree of freedom} 
 \item{conf95}{(only for two-way interactions) the lower and upper moderator
 values delimiting the Johnson-Neyman region of significance at the 0.05 level,
@@ -133,21 +168,24 @@ Alberto Mirisola and Luciano Seta
 %% ~Make other sections like Warning with \section{Warning }{....} ~
 
 \seealso{
-\dQuote{summary.simpleSlope}
+\code{\link{summary.simpleSlope}}, \code{\link{PlotSlope}}
 }
 \examples{
-	
-	## simple slope for three way interaction
-	
-	library(car)
-	data(Highway1)
-	model3<-lmres(rate~len*trks*sigs1, centered=c("len","trks","sigs1"),data=Highway1)
-    S_slopes<-simpleSlope(model3,pred="len",mod1="trks", mod2="sigs1")
+model2 <- lmres(mpg ~ wt * hp, data = mtcars)
+five <- simpleSlope(model2, pred = "wt", mod1 = "hp",
+                    mod1_sd = c(-2, -1, 0, 1, 2))
+five$simple_slope
 
+model3 <- lmres(mpg ~ wt * hp * qsec, data = mtcars)
+# Four slopes and six comparisons at two custom levels of each moderator
+four <- simpleSlope(model3, pred = "wt", mod1 = "hp", mod2 = "qsec",
+                    mod1_sd = c(-2, 1), mod2_sd = c(0, 1))
+four$delta_slope
 
-## The function is currently defined as
-function (object, pred, mod1, mod2, coded, ...) 
-UseMethod("simpleSlope")
+# Compare the weight slopes at low and high horsepower, holding qsec at its mean
+pair <- simpleSlope(model3, pred = "wt", mod1 = "hp", mod2 = "qsec",
+                    mod2_sd = 0)
+pair$delta_slope
 }
 % Add one or more standard keywords, see file 'KEYWORDS' in the
 % R documentation directory.

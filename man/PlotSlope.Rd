@@ -15,7 +15,9 @@ namey = "default", limitx = "default", limity = "default")
 an object of class "simpleSlope". 
 }
   \item{namemod}{
-	a character verctor of the moderator points. If "default" is used, default setting is printed.
+A character vector of legend labels, one for each row of
+\code{object$simple_slope}, in row order. The default \code{"default"}
+uses the labels from \code{\link{simpleSlope}}.
 }
 \item{namex}{
 name of the predictor. If "default" is used, the predictor name  in the dataframe is printed.
@@ -33,13 +35,13 @@ independently of \code{namey}. The default uses automatic limits.
 }
 }
 \details{
-Each simple slope is represented by one line segment and a point at each
-endpoint: two slopes for a two-way interaction and four slopes for a three-way
-interaction.
-The endpoints are the predictions returned by \code{simpleSlope()},
-including for models fitted without an intercept or with residual centering.
-For weighted models the endpoints use the weighted probe levels described
-in \code{\link{simpleSlope}}.
+Choose the moderator levels in \code{\link{simpleSlope}} using \code{mod1_sd}
+and, for three-way interactions, \code{mod2_sd}. Each row of the resulting
+\code{Points} matrix supplies the two endpoints of a line segment. The plot
+therefore shows one line per moderator level for a two-way interaction and
+one per combination of levels for a three-way interaction. The defaults give
+two and four lines, respectively. More than six lines are distinguished by
+colour. Weighted models use the same weighted levels as the slope tests.
 }
 \value{
 PlotSlope returns an object of class "ggplot". 
@@ -54,6 +56,11 @@ Alberto Mirisola and Luciano Seta
 
 
 \examples{
+## Five lines at the mean and at one and two SDs on either side
+model2 <- lmres(mpg ~ wt * hp, data = mtcars)
+five <- simpleSlope(model2, pred = "wt", mod1 = "hp",
+                    mod1_sd = c(-2, -1, 0, 1, 2))
+PlotSlope(five)
 	
 	## Default plot for three way interaction
 	

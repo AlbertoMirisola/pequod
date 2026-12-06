@@ -104,9 +104,23 @@ summary(slopes)
 PlotSlope(slopes)
 ```
 
-For continuous moderators, the simple slopes are evaluated at one standard
-deviation below and above the moderator's mean. The `centered` argument selects
-the variables to mean-center before fitting the model.
+By default, the two slopes use horsepower one standard deviation below and
+above its mean. To include the mean and additional levels, supply their
+distances from the mean in standard deviations. The summary and the plot use
+the same levels.
+
+```r
+five <- simpleSlope(model, pred = "wt", mod1 = "hp",
+                    mod1_sd = c(-2, -1, 0, 1, 2))
+five$moderator_levels  # Actual horsepower levels on the fitted scale
+summary(five)
+PlotSlope(five)
+```
+
+In this example, `centered` puts horsepower on a mean-centered scale, so its
+mean is zero. Weighted models use weighted means and standard deviations.
+For a moderator named in `coded`, the package uses its observed minimum and
+maximum and silently ignores its corresponding SD argument.
 
 ### Residual centering
 
@@ -135,8 +149,10 @@ fit. `centering()` returns the subtracted means and the residual-centering flag.
 
 ### Three-way interactions
 
-Add a third variable to the interaction and specify the second moderator with
-`mod2` when computing simple slopes:
+For two moderators, select one or two levels of each. The default `c(-1, 1)`
+for both gives four slopes and six Dawson and Richter comparisons. In the
+example below, fixing quarter-mile time (`qsec`) at its mean gives two slopes
+and a single comparison between them.
 
 ```r
 model_three_way <- lmres(
@@ -148,11 +164,18 @@ slopes_three_way <- simpleSlope(
   model_three_way,
   pred = "wt",
   mod1 = "hp",
-  mod2 = "qsec"
+  mod2 = "qsec",
+  mod1_sd = c(-1, 1),
+  mod2_sd = 0
 )
 summary(slopes_three_way)
 PlotSlope(slopes_three_way)
 ```
+
+With one level for each moderator, the result contains a single slope and
+zero pairwise comparisons. With two levels for each, the levels can differ
+by moderator, for example `mod1_sd = c(-2, 1)` and `mod2_sd = c(0, 1)`.
+The Bonferroni adjustment uses the number of comparisons made.
 
 ## Documentation and support
 

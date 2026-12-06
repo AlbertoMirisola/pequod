@@ -17,6 +17,12 @@
 - Optional methods for `broom::tidy()` and `broom::glance()` report the fitted
   estimates and model statistics. `emmeans::emmeans()` and `emmeans::emtrends()`
   evaluate their reference grids in the original predictor units.
+- Choose continuous moderator levels in `simpleSlope()` with `mod1_sd` and
+  `mod2_sd`, both defaulting to `c(-1, 1)`. A two-way interaction accepts
+  one or more levels. A three-way interaction accepts one or two per
+  moderator and compares all pairs of resulting slopes using the Dawson
+  and Richter tests. The summary and `PlotSlope()` use these same levels.
+  The `moderator_levels` matrix gives their values on the fitted scale.
 
 ## Bug fixes
 
