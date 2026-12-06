@@ -22,6 +22,9 @@ user-facing change, and add tests that exercise the statistical behavior being
 changed. Record intentional changes to arguments, return values, and results,
 including migration instructions when existing scripts need adjustment.
 
+Write all package-generated errors, warnings, informational messages, and
+default labels in printed output and plots in English.
+
 ## Validation before a release
 
 Before a new version is made official:

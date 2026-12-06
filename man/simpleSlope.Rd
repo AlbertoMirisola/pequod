@@ -28,7 +28,12 @@ the exact name of the second moderator variable, supplied as a single string.
 The default \code{"none"} requests a two-way interaction analysis.
 }
  \item{coded}{
-a character vector of coded variables
+A character vector of exact, case-sensitive main-effect names. For a coded
+factor contrast, use the fitted column name (for example, \code{"groupC1"}).
+Listed predictors or moderators are probed at their observed minimum and
+maximum. Other main effects in the same model can be included in a list
+reused across probes. Unknown names cause an error. The default
+\code{"none"} requests the usual mean plus or minus one standard deviation.
 }
   \item{\dots}{
 Reserved for additional arguments to methods.

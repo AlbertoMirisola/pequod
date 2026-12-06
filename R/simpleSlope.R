@@ -171,6 +171,13 @@ simple.slope <- function(object, pred, mod1, mod2 = "none",
 		required <- c(required, pos_mod1, pos_pred_mod1, pos_pred_mod2,
 		              pos_mod1_mod2, pos_pred_mod1_mod2)
 	}
+	unknown <- Filter(function(name) is.na(name) || !nzchar(name) || !length(lookup(name)),
+	                  setdiff(coded, "none"))
+	if (length(unknown)) {
+		stop(if (length(unknown) == 1L) "Unknown name" else "Unknown names",
+		     " in 'coded': ", paste(encodeString(unknown, quote = '"'), collapse = ", "),
+		     ". Use exact names of main effects or contrast columns.", call. = FALSE)
+	}
 	if (has_intercept) required <- c(match("(Intercept)", nam), required)
 	check_probe_estimability(regr, required, nam)
 	

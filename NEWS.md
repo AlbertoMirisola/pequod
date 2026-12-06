@@ -20,6 +20,9 @@
 
 ## Bug fixes
 
+- `simpleSlope()` now reports unknown names in `coded`. Earlier versions
+  silently used the mean plus or minus one standard deviation when a name
+  was misspelled, which could give slopes and plot lines at unintended values.
 - `lmres()` now honors `na.action` and uses the same default as `lm()`
   when it is omitted. Earlier versions always omitted incomplete cases.
   All stages use the rows retained for the full model. With `na.exclude`,
